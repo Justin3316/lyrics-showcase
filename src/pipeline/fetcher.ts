@@ -15,7 +15,7 @@ export interface LyricsSource {
   fetch(query: LyricsQuery, signal: AbortSignal): Promise<LyricsTimeline | null>;
 }
 
-interface LrclibRecord {
+export interface LrclibRecord {
   id: number;
   trackName?: string;
   artistName?: string;
@@ -27,6 +27,7 @@ interface LrclibRecord {
 }
 
 const USER_AGENT = 'LyricsShowcase/0.1.0 (https://github.com/Justin3316/lyrics-showcase)';
+const VARIANT_KEYWORDS = ['live', 'remix', 'acoustic', 'instrumental', 'karaoke', 'cover'];
 
 function normalizeForMatch(value: string): string {
   return value
@@ -36,19 +37,43 @@ function normalizeForMatch(value: string): string {
     .trim();
 }
 
-function scoreCandidate(candidate: LrclibRecord, query: LyricsQuery): number {
+export function scoreCandidate(candidate: LrclibRecord, query: LyricsQuery): number {
   let score = 0;
   const qTitle = normalizeForMatch(query.title);
   const qArtist = normalizeForMatch(query.artist);
   const cTitle = normalizeForMatch(candidate.trackName ?? '');
   const cArtist = normalizeForMatch(candidate.artistName ?? '');
+  const cAlbum = normalizeForMatch(candidate.albumName ?? '');
 
-  if (cTitle === qTitle) score += 50;
-  else if (cTitle.includes(qTitle) || qTitle.includes(cTitle)) score += 25;
+  if (!cTitle) return -100;
+
+  if (cTitle === qTitle) {
+    score += 50;
+  } else if (cTitle.includes(qTitle) || qTitle.includes(cTitle)) {
+    score += 25;
+  }
 
   if (qArtist && cArtist) {
-    if (cArtist === qArtist) score += 40;
-    else if (cArtist.includes(qArtist) || qArtist.includes(cArtist)) score += 20;
+    if (cArtist === qArtist) {
+      score += 40;
+    } else if (cArtist.includes(qArtist) || qArtist.includes(cArtist)) {
+      score += 20;
+    }
+  }
+
+  // YouTube titles frequently bundle "Artist Song" without a hyphen (e.g. "KOLOR 大吟釀")
+  if (cArtist && cTitle && qTitle.includes(cArtist) && qTitle.includes(cTitle)) {
+    score += 45;
+  }
+
+  // Prefer studio version over live/remix/cover unless the query explicitly mentions it
+  const queryCombined = `${qTitle} ${qArtist}`;
+  const candidateMeta = `${cTitle} ${cAlbum}`;
+  for (const keyword of VARIANT_KEYWORDS) {
+    if (candidateMeta.includes(keyword) && !queryCombined.includes(keyword)) {
+      score -= 12;
+      break;
+    }
   }
 
   if (query.duration_ms > 0 && typeof candidate.duration === 'number') {
@@ -62,6 +87,42 @@ function scoreCandidate(candidate: LrclibRecord, query: LyricsQuery): number {
   else if (candidate.plainLyrics) score += 10;
 
   return score;
+}
+
+/**
+ * Builds deduplicated fallback search queries for LRCLIB /api/search:
+ * 1. "${artist} ${title}" (standard artist + title)
+ * 2. "${title}" (drops noisy YouTube channel handles like "officialKOLORvids")
+ * 3. CJK-only / trailing segment when title bundles Latin artist + CJK song name
+ */
+export function buildFallbackSearchQueries(query: LyricsQuery): string[] {
+  const title = query.title.trim();
+  const artist = query.artist.trim();
+  const candidates: string[] = [];
+
+  if (artist && title) {
+    candidates.push(`${artist} ${title}`);
+  }
+  if (title) {
+    candidates.push(title);
+  }
+
+  // Extract CJK segment if title mixes Latin + CJK separated by whitespace (e.g. "KOLOR 大吟釀")
+  const cjkMatch = title.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}][\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\s]*/gu);
+  if (cjkMatch) {
+    const cjkOnly = cjkMatch.join(' ').trim();
+    if (cjkOnly.length >= 2 && cjkOnly !== title) {
+      candidates.push(cjkOnly);
+    }
+  }
+
+  const seen = new Set<string>();
+  return candidates.filter((q) => {
+    const key = normalizeForMatch(q);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function recordToTimeline(
@@ -80,7 +141,8 @@ function recordToTimeline(
 
 /**
  * Primary free, stable synchronized lyrics provider powered by LRCLIB.
- * Attempts exact /api/get first and falls back to fuzzy /api/search.
+ * Attempts exact /api/get first, then runs multi-stage /api/search fallbacks
+ * (dropping noisy YouTube channel handles when combined artist+title yields no hit).
  */
 export class LrclibSource implements LyricsSource {
   readonly name = 'lrclib';
@@ -92,6 +154,8 @@ export class LrclibSource implements LyricsSource {
 
   async fetch(query: LyricsQuery, signal: AbortSignal): Promise<LyricsTimeline | null> {
     if (!query.title.trim()) return null;
+
+    let bestPlainFallback: LyricsTimeline | null = null;
 
     // 1. Exact lookup when artist & title are available
     if (query.artist.trim()) {
@@ -114,8 +178,11 @@ export class LrclibSource implements LyricsSource {
         if (res.ok) {
           const record = (await res.json()) as LrclibRecord;
           const timeline = recordToTimeline(record, query, 'lrclib');
-          if (timeline && timeline.mode === 'synced') {
+          if (timeline?.mode === 'synced') {
             return timeline;
+          }
+          if (timeline?.mode === 'plain' && !bestPlainFallback) {
+            bestPlainFallback = timeline;
           }
         }
       } catch (err) {
@@ -124,14 +191,28 @@ export class LrclibSource implements LyricsSource {
       }
     }
 
-    // 2. Fuzzy search fallback (crucial for YouTube titles without exact album/duration)
-    const searchParams = new URLSearchParams();
-    if (query.artist.trim()) {
-      searchParams.set('q', `${query.artist} ${query.title}`);
-    } else {
-      searchParams.set('q', query.title);
+    // 2. Multi-stage fuzzy search fallback (handles YouTube channel names & space-separated titles)
+    const searchQueries = buildFallbackSearchQueries(query);
+    for (const q of searchQueries) {
+      if (signal.aborted) return null;
+      const result = await this.searchOnce(q, query, signal);
+      if (result?.mode === 'synced') {
+        return result;
+      }
+      if (result?.mode === 'plain' && !bestPlainFallback) {
+        bestPlainFallback = result;
+      }
     }
 
+    return bestPlainFallback;
+  }
+
+  private async searchOnce(
+    q: string,
+    query: LyricsQuery,
+    signal: AbortSignal,
+  ): Promise<LyricsTimeline | null> {
+    const searchParams = new URLSearchParams({ q });
     try {
       const res = await fetch(`${this.baseUrl}/api/search?${searchParams.toString()}`, {
         headers: { 'User-Agent': USER_AGENT },

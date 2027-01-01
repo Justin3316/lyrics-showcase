@@ -1,9 +1,17 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cleanTrackMetadata } from '../src/main/media-session/titleCleaner';
-import { LyricsFetcher, type LyricsSource } from '../src/pipeline/fetcher';
+import {
+  buildFallbackSearchQueries,
+  LrclibSource,
+  LyricsFetcher,
+  scoreCandidate,
+  type LrclibRecord,
+  type LyricsQuery,
+  type LyricsSource,
+} from '../src/pipeline/fetcher';
 import { parseLrc } from '../src/pipeline/parser';
 import { LyricsLocalStore } from '../src/pipeline/store';
 import { buildTrackId, DEFAULT_PALETTE, type TrackInfo } from '../src/shared/types';
@@ -127,5 +135,61 @@ describe('Local Store & Parallel Racing Fetcher', () => {
     expect(cachedResult.source).toContain('cache');
 
     fs.rmSync(tmpFile, { force: true });
+  });
+
+  it('falls back to title-only search and selects studio KOLOR 大吟釀 over live version', async () => {
+    const query: LyricsQuery = {
+      track_id: buildTrackId('officialKOLORvids', 'KOLOR 大吟釀'),
+      title: 'KOLOR 大吟釀',
+      artist: 'officialKOLORvids',
+      album: '',
+      duration_ms: 287_000,
+    };
+
+    const queries = buildFallbackSearchQueries(query);
+    expect(queries).toEqual(['officialKOLORvids KOLOR 大吟釀', 'KOLOR 大吟釀', '大吟釀']);
+
+    const studioRecord: LrclibRecord = {
+      id: 8088958,
+      trackName: '大吟釀',
+      artistName: 'Kolor',
+      albumName: '大吟釀',
+      duration: 287,
+      syncedLyrics: '[00:13.96] 今天再笑著碰杯 樂得清淡滲入味蕾',
+    };
+    const liveRecord: LrclibRecord = {
+      id: 9999999,
+      trackName: '大吟釀',
+      artistName: 'ToNick/Kolor',
+      albumName: 'TONICKOLOR Stay Awake Live 2022',
+      duration: 300,
+      syncedLyrics: '[00:14.61] 今天再笑著碰杯',
+    };
+
+    expect(scoreCandidate(studioRecord, query)).toBeGreaterThan(scoreCandidate(liveRecord, query));
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/get')) {
+        return new Response('Not found', { status: 404 });
+      }
+      if (url.includes('officialKOLORvids')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url.includes('/api/search')) {
+        return new Response(JSON.stringify([liveRecord, studioRecord]), { status: 200 });
+      }
+      return new Response('[]', { status: 200 });
+    });
+
+    try {
+      const source = new LrclibSource();
+      const timeline = await source.fetch(query, new AbortController().signal);
+      expect(timeline?.mode).toBe('synced');
+      expect(timeline?.lines[0]?.text).toBe('今天再笑著碰杯 樂得清淡滲入味蕾');
+      expect(timeline?.lines[0]?.start_ms).toBe(13960);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
