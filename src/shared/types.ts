@@ -71,6 +71,7 @@ export interface LyricsFrame {
   plain_text: string;
   mode: DisplayMode;
   overlay_mode: boolean;
+  vertical_writing?: boolean;
   lyrics_source: string;
 }
 
@@ -114,6 +115,7 @@ export interface FingerprintConfig {
 export interface AppSettings {
   themeId: string;
   overlayMode: boolean;
+  verticalWriting?: boolean;
   fingerprint: FingerprintConfig;
 }
 

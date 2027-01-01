@@ -10,8 +10,9 @@ export interface StoreSchema {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  themeId: 'liquid-glass',
+  themeId: 'gallery-serif',
   overlayMode: false,
+  verticalWriting: false,
   fingerprint: {
     provider: 'none',
     autoFallback: false,

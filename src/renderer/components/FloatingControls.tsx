@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  AlignVerticalJustifyCenter,
   AudioLines,
   Disc3,
   Layers,
@@ -19,6 +20,7 @@ import { THEME_REGISTRY } from '../themes';
 interface FloatingControlsProps {
   visible: boolean;
   onOpenSettings: () => void;
+  onHoverChange?: (hovered: boolean) => void;
 }
 
 function formatShortTime(ms: number): string {
@@ -31,9 +33,11 @@ function formatShortTime(ms: number): string {
 export const FloatingControls: React.FC<FloatingControlsProps> = ({
   visible,
   onOpenSettings,
+  onHoverChange,
 }) => {
   const themeId = useLyricsStore((s) => s.themeId);
   const overlayMode = useLyricsStore((s) => s.overlayMode);
+  const verticalWriting = useLyricsStore((s) => s.verticalWriting);
   const isFullScreen = useLyricsStore((s) => s.isFullScreen);
   const offsetMs = useLyricsStore((s) => s.offsetMs);
   const demoEnabled = useLyricsStore((s) => s.demoEnabled);
@@ -43,6 +47,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
 
   const setTheme = useLyricsStore((s) => s.setTheme);
   const setOverlayMode = useLyricsStore((s) => s.setOverlayMode);
+  const toggleVerticalWriting = useLyricsStore((s) => s.toggleVerticalWriting);
   const toggleFullScreen = useLyricsStore((s) => s.toggleFullScreen);
   const adjustOffset = useLyricsStore((s) => s.adjustOffset);
   const resetOffset = useLyricsStore((s) => s.resetOffset);
@@ -58,18 +63,20 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   const neutralBtn =
     'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[12px] font-medium tracking-[-0.01em] border transition-colors whitespace-nowrap';
   const inactiveSurface =
-    'bg-white/[0.04] border-white/[0.1] text-white/80 hover:bg-white/[0.1] hover:border-white/20 hover:text-white';
-  const activeSurface = 'bg-white border-white text-neutral-950 font-semibold shadow-sm';
+    'bg-white/[0.05] border-white/[0.11] text-white/80 hover:bg-white/[0.12] hover:border-white/25 hover:text-white';
+  const activeSurface = 'bg-white border-white text-[#0A0A0C] font-semibold shadow-sm';
 
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-40 transition-opacity duration-200 ${
+      onMouseEnter={() => onHoverChange?.(true)}
+      onMouseLeave={() => onHoverChange?.(false)}
+      className={`fixed inset-x-0 top-0 z-40 transition-opacity duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         visible ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >
-      {/* Top Matte Architectural Bar */}
-      <div className="drag-region flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 bg-[#0b0b0d]/82 backdrop-blur-2xl border-b border-white/[0.08]">
-        {/* Left: Quiet Editorial Title & Active Source */}
+      {/* Detached Matte Obsidian Bar (stays legible over dark obsidian, #F4F3EF paper, and overlay) */}
+      <div className="drag-region flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 bg-[#0A0A0C]/90 text-white backdrop-blur-2xl border-b border-white/[0.09] shadow-lg">
+        {/* Left: Quiet Title */}
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[13px] font-semibold tracking-[-0.015em] text-white/95 shrink-0">
             Lyrics Showcase
@@ -77,18 +84,15 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
           {frame.track && (
             <>
               <span className="text-white/25 text-xs select-none">/</span>
-              <span className="text-[12px] text-white/50 truncate max-w-[180px]">
-                {demoEnabled ? '示範音源' : frame.track.app_name || frame.track.source}
-                {frame.lyrics_source && frame.lyrics_source !== 'none'
-                  ? ` · ${frame.lyrics_source}`
-                  : ''}
+              <span className="text-[11px] font-mono uppercase tracking-[0.12em] text-white/50 truncate max-w-[160px]">
+                {demoEnabled ? 'DEMO' : frame.track.source}
               </span>
             </>
           )}
         </div>
 
-        {/* Center: Clean Segmented Theme Switcher */}
-        <div className="no-drag inline-flex items-center p-0.5 rounded-lg bg-white/[0.05] border border-white/[0.09]">
+        {/* Center: 3-Theme Segmented Switcher */}
+        <div className="no-drag inline-flex items-center p-0.5 rounded-lg bg-white/[0.06] border border-white/[0.1]">
           {THEME_REGISTRY.map((theme) => {
             const active = theme.id === themeId;
             return (
@@ -97,9 +101,9 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                 type="button"
                 onClick={() => void setTheme(theme.id)}
                 title={theme.subtitle}
-                className={`px-3 py-1 rounded-md text-[12px] tracking-[-0.01em] transition-all whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded-md text-[12px] tracking-[-0.01em] transition-all whitespace-nowrap ${
                   active
-                    ? 'bg-white text-neutral-950 font-semibold shadow-sm'
+                    ? 'bg-white text-[#0A0A0C] font-semibold shadow-sm'
                     : 'text-white/65 font-medium hover:text-white'
                 }`}
               >
@@ -111,15 +115,28 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
 
         {/* Right: Explicit Text-Labeled Action & Window Controls */}
         <div className="no-drag flex flex-wrap items-center gap-1.5">
+          {/* CJK Vertical Writing Toggle (Gallery Serif) */}
+          {themeId === 'gallery-serif' && (
+            <button
+              type="button"
+              onClick={() => toggleVerticalWriting()}
+              title="切換中日文直書 / 橫書排版（快捷鍵 V）"
+              className={`${neutralBtn} ${verticalWriting ? activeSurface : inactiveSurface}`}
+            >
+              <AlignVerticalJustifyCenter className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{verticalWriting ? '直書中' : '直書排版'}</span>
+            </button>
+          )}
+
           {/* Offset Stepper */}
           <div
-            className="inline-flex items-center h-7 rounded-md bg-white/[0.04] border border-white/[0.1] text-[12px] tabular-nums overflow-hidden"
+            className="inline-flex items-center h-7 rounded-md bg-white/[0.05] border border-white/[0.11] text-[12px] tabular-nums overflow-hidden"
             title="微調歌詞同步偏移（快捷鍵 [ / ] ±100ms，\ 歸零）"
           >
             <button
               type="button"
               onClick={() => void adjustOffset(-100)}
-              className="h-full px-2 hover:bg-white/[0.1] text-white/75 hover:text-white transition-colors"
+              className="h-full px-2 hover:bg-white/[0.12] text-white/75 hover:text-white transition-colors"
             >
               -100ms
             </button>
@@ -128,8 +145,8 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
               onClick={() => void resetOffset()}
               className={`h-full px-2.5 border-x border-white/[0.1] inline-flex items-center gap-1 transition-colors ${
                 offsetMs !== 0
-                  ? 'bg-white/[0.12] text-white font-semibold hover:bg-white/[0.18]'
-                  : 'text-white/65 hover:bg-white/[0.08] hover:text-white'
+                  ? 'bg-white/[0.14] text-white font-semibold hover:bg-white/[0.2]'
+                  : 'text-white/70 hover:bg-white/[0.08] hover:text-white'
               }`}
               title="點擊重設偏移為 0ms"
             >
@@ -139,7 +156,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             <button
               type="button"
               onClick={() => void adjustOffset(100)}
-              className="h-full px-2 hover:bg-white/[0.1] text-white/75 hover:text-white transition-colors"
+              className="h-full px-2 hover:bg-white/[0.12] text-white/75 hover:text-white transition-colors"
             >
               +100ms
             </button>
@@ -151,9 +168,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             disabled={isListening}
             onClick={() => void triggerAudioFingerprint()}
             className={`${neutralBtn} ${
-              isListening
-                ? 'bg-white text-neutral-950 border-white font-semibold animate-pulse'
-                : inactiveSurface
+              isListening ? `${activeSurface} animate-pulse` : inactiveSurface
             }`}
           >
             <AudioLines className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
@@ -182,7 +197,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             <span>{demoEnabled ? '示範中' : '示範曲目'}</span>
           </button>
 
-          {/* Transparent Always-on-Top Overlay */}
+          {/* Transparent Always-on-Top Pin / Overlay */}
           <button
             type="button"
             onClick={() => void setOverlayMode(!overlayMode)}
@@ -202,7 +217,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             <span>設定</span>
           </button>
 
-          <div className="h-4 w-px bg-white/[0.12] mx-0.5" />
+          <div className="h-4 w-px bg-white/[0.14] mx-0.5" />
 
           {/* Full Screen */}
           <button
@@ -232,7 +247,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
           <button
             type="button"
             onClick={() => void window.lyricsBridge?.closeWindow()}
-            className={`${neutralBtn} bg-white/[0.04] border-white/[0.1] text-white/80 hover:bg-red-500/85 hover:border-red-400/60 hover:text-white`}
+            className={`${neutralBtn} bg-white/[0.05] border-white/[0.11] text-white/80 hover:bg-red-500/85 hover:border-red-400/60 hover:text-white`}
           >
             <X className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <span>關閉</span>
@@ -240,13 +255,13 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
         </div>
       </div>
 
-      {/* Secondary Demo Scrubber Strip */}
+      {/* Hover-Only Demo Scrubber Strip */}
       {demoEnabled && frame.track && (
-        <div className="no-drag mx-auto mt-2 w-fit max-w-[94vw] flex flex-wrap items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#0b0b0d]/85 backdrop-blur-2xl border border-white/[0.1] shadow-2xl text-[12px]">
+        <div className="no-drag mx-auto mt-2 w-fit max-w-[94vw] flex flex-wrap items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#0A0A0C]/90 text-white backdrop-blur-2xl border border-white/[0.12] shadow-2xl text-[12px]">
           <button
             type="button"
             onClick={() => void demoPlayPause()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white text-neutral-950 font-semibold hover:bg-neutral-200 transition-colors"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white text-[#0A0A0C] font-semibold hover:bg-neutral-200 transition-colors"
           >
             {frame.is_playing ? (
               <>
@@ -261,7 +276,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             )}
           </button>
 
-          <div className="inline-flex items-center p-0.5 rounded-md bg-white/[0.05] border border-white/[0.08]">
+          <div className="inline-flex items-center p-0.5 rounded-md bg-white/[0.06] border border-white/[0.1]">
             <button
               type="button"
               onClick={() => void toggleDemoMode(true, 0)}
@@ -271,7 +286,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                   : 'text-white/60 hover:text-white'
               }`}
             >
-              曲目一 · 英文逐字
+              曲目一 · 英文韻律
             </button>
             <button
               type="button"
@@ -282,7 +297,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                   : 'text-white/60 hover:text-white'
               }`}
             >
-              曲目二 · 中文同步
+              曲目二 · 中文詩句
             </button>
           </div>
 
@@ -295,7 +310,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             className="w-32 accent-white cursor-pointer"
           />
 
-          <span className="text-[11px] tabular-nums text-white/55">
+          <span className="font-mono text-[11px] tabular-nums text-white/55">
             {formatShortTime(frame.current_time_ms)} / {formatShortTime(frame.track.duration_ms)}
           </span>
         </div>
@@ -303,7 +318,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
 
       {/* Fingerprint Status Banner */}
       {fingerprintState.message && fingerprintState.status !== 'idle' && (
-        <div className="mx-auto mt-2 w-fit px-3.5 py-1.5 rounded-lg bg-[#0b0b0d]/90 border border-white/[0.12] text-[12px] text-white/90 shadow-xl backdrop-blur-xl">
+        <div className="mx-auto mt-2 w-fit px-3.5 py-1.5 rounded-lg bg-[#0A0A0C]/92 border border-white/[0.14] text-[12px] text-white/90 shadow-xl backdrop-blur-xl">
           {fingerprintState.message}
         </div>
       )}

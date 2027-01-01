@@ -155,8 +155,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">\</kbd> ：重設目前曲目偏移為 0ms
             </div>
             <div>
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">1</kbd> /{' '}
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">2</kbd> ：快速切換 Liquid Glass 與 Kinetic Poster 主題
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">1</kbd>{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">2</kbd>{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">3</kbd> ：快速切換 Gallery Serif / Swiss Kinetic / Translucent Monolith
+            </div>
+            <div>
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">V</kbd> ：切換直書排版（`writing-mode: vertical-rl`，適用於 Gallery Serif 中日文歌詞）
             </div>
             <div>
               <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">F</kbd> /{' '}

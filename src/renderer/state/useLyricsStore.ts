@@ -24,8 +24,9 @@ const EMPTY_SESSION: MediaSessionSnapshot = {
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
-  themeId: 'liquid-glass',
+  themeId: 'gallery-serif',
   overlayMode: false,
+  verticalWriting: false,
   fingerprint: {
     provider: 'none',
     autoFallback: false,
@@ -48,6 +49,7 @@ interface LyricsStoreState {
   offsetMs: number;
   themeId: string;
   overlayMode: boolean;
+  verticalWriting: boolean;
   isFullScreen: boolean;
   demoEnabled: boolean;
   demoTrackIndex: number;
@@ -67,6 +69,7 @@ interface LyricsStoreState {
   resetOffset(): Promise<void>;
   setTheme(themeId: string): Promise<void>;
   setOverlayMode(enabled: boolean): Promise<void>;
+  toggleVerticalWriting(): void;
   toggleFullScreen(): Promise<void>;
   setFullScreenState(isFullScreen: boolean): void;
   toggleDemoMode(enabled: boolean, trackIndex?: number): Promise<void>;
@@ -102,8 +105,9 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
   session: EMPTY_SESSION,
   timeline: null,
   offsetMs: 0,
-  themeId: 'liquid-glass',
+  themeId: 'gallery-serif',
   overlayMode: false,
+  verticalWriting: false,
   isFullScreen: false,
   demoEnabled: false,
   demoTrackIndex: 0,
@@ -122,12 +126,18 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     const initial = await bridge.getInitialState();
     interpolator.syncFromSnapshot(initial.session, performance.now());
 
+    const validThemeIds = new Set(['gallery-serif', 'swiss-kinetic', 'translucent-monolith']);
+    const initialThemeId = validThemeIds.has(initial.settings.themeId)
+      ? initial.settings.themeId
+      : 'gallery-serif';
+
     set({
       session: initial.session,
       timeline: initial.timeline,
       offsetMs: initial.offset_ms,
-      themeId: initial.settings.themeId === 'retro-mv' ? 'liquid-glass' : initial.settings.themeId,
+      themeId: initialThemeId,
       overlayMode: initial.settings.overlayMode,
+      verticalWriting: Boolean(initial.settings.verticalWriting),
       isFullScreen: initial.isFullScreen,
       demoEnabled: initial.demoEnabled,
       settings: initial.settings,
@@ -199,6 +209,7 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
       offsetMs: state.offsetMs,
       isPlaying: state.session.is_playing,
       overlayMode: state.overlayMode,
+      verticalWriting: state.verticalWriting,
     });
 
     set({ frame: nextFrame });
@@ -225,6 +236,11 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
   async setTheme(themeId) {
     set({ themeId });
     await window.lyricsBridge?.setTheme(themeId);
+  },
+
+  toggleVerticalWriting() {
+    set((s) => ({ verticalWriting: !s.verticalWriting }));
+    get().tickFrame(performance.now());
   },
 
   async setOverlayMode(enabled) {

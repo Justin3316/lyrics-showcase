@@ -1,22 +1,27 @@
 /** @type {import('tailwindcss').Config} */
-const unifiedSans = [
-  '"Plus Jakarta Sans"',
-  '"Noto Sans TC"',
-  '"PingFang TC"',
-  '"Microsoft JhengHei UI"',
-  '"Microsoft JhengHei"',
-  'system-ui',
-  'sans-serif',
-];
-
 export default {
   content: ['./index.html', './src/renderer/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: {
-        sans: unifiedSans,
-        display: unifiedSans,
-        mono: unifiedSans,
+        serif: ['"Cormorant Garamond"', '"Noto Serif TC"', 'Georgia', 'serif'],
+        sans: [
+          '"Inter"',
+          '"Noto Sans TC"',
+          '"PingFang TC"',
+          '"Microsoft JhengHei UI"',
+          'system-ui',
+          'sans-serif',
+        ],
+        display: [
+          '"Inter"',
+          '"Noto Sans TC"',
+          '"PingFang TC"',
+          '"Microsoft JhengHei UI"',
+          'system-ui',
+          'sans-serif',
+        ],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
       },
     },
   },

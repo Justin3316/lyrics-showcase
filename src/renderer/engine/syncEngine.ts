@@ -108,6 +108,7 @@ export function computeLyricsFrame(params: {
   offsetMs: number;
   isPlaying: boolean;
   overlayMode: boolean;
+  verticalWriting?: boolean;
   contextWindow?: number;
 }): LyricsFrame {
   const {
@@ -117,6 +118,7 @@ export function computeLyricsFrame(params: {
     offsetMs,
     isPlaying,
     overlayMode,
+    verticalWriting = false,
     contextWindow = 4,
   } = params;
 
@@ -140,6 +142,7 @@ export function computeLyricsFrame(params: {
       plain_text: plainText,
       mode,
       overlay_mode: overlayMode,
+      vertical_writing: verticalWriting,
       lyrics_source: lyricsSource,
     };
   }
@@ -177,6 +180,7 @@ export function computeLyricsFrame(params: {
     plain_text: plainText,
     mode,
     overlay_mode: overlayMode,
+    vertical_writing: verticalWriting,
     lyrics_source: lyricsSource,
   };
 }

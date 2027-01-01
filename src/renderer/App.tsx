@@ -4,16 +4,22 @@ import { FloatingControls } from './components/FloatingControls';
 import { SettingsModal } from './components/SettingsModal';
 import { useLyricsStore } from './state/useLyricsStore';
 import { getThemeById, THEME_REGISTRY } from './themes';
+import { CINEMA_EASE } from './themes/cotodamaShared';
 
 export const App: React.FC = () => {
   const frame = useLyricsStore((s) => s.frame);
   const themeId = useLyricsStore((s) => s.themeId);
   const offsetToast = useLyricsStore((s) => s.offsetToast);
 
-  const [hudVisible, setHudVisible] = useState(true);
+  // Rule 1 (Zero UI Chrome): Controls start completely hidden (opacity: 0)
+  // and only fade in smoothly when the mouse moves.
+  const [hudVisible, setHudVisible] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
+
   const hideTimerRef = useRef<number | null>(null);
+  const hudHoveredRef = useRef(false);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
   // Initialize IPC subscriptions & state
   useEffect(() => {
@@ -66,7 +72,7 @@ export const App: React.FC = () => {
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  // Local keyboard shortcuts: [ / ] (±100ms), \ (reset), 1-2 (themes), F/F11 (fullscreen), O (overlay)
+  // Local keyboard shortcuts: [ / ] (±100ms), \ (reset), 1-3 (themes), V (vertical CJK), F/F11 (fullscreen), O (overlay)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -89,11 +95,14 @@ export const App: React.FC = () => {
       } else if (event.key === '\\') {
         event.preventDefault();
         void store.resetOffset();
-      } else if (event.key === '1' || event.key === '2') {
+      } else if (event.key === '1' || event.key === '2' || event.key === '3') {
         const idx = Number(event.key) - 1;
         if (THEME_REGISTRY[idx]) {
           void store.setTheme(THEME_REGISTRY[idx].id);
         }
+      } else if (event.key.toLowerCase() === 'v') {
+        event.preventDefault();
+        store.toggleVerticalWriting();
       } else if (event.key === 'F11' || event.key.toLowerCase() === 'f') {
         event.preventDefault();
         void store.toggleFullScreen();
@@ -109,24 +118,38 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [settingsOpen]);
 
-  // Auto-hide HUD after 3.2s of mouse inactivity
+  // Zero-Chrome Hover Controller: stays hidden (opacity: 0) until actual mouse motion
   useEffect(() => {
-    const revealHud = () => {
-      setHudVisible(true);
+    const scheduleHide = (delayMs = 2200) => {
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
       hideTimerRef.current = window.setTimeout(() => {
-        if (!settingsOpen) {
+        if (!settingsOpen && !hudHoveredRef.current) {
           setHudVisible(false);
         }
-      }, 3200);
+      }, delayMs);
     };
 
-    revealHud();
-    window.addEventListener('mousemove', revealHud);
-    window.addEventListener('mousedown', revealHud);
+    const onMouseMove = (e: MouseEvent) => {
+      const prev = lastPointerRef.current;
+      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      if (!prev) return;
+      if (Math.abs(e.clientX - prev.x) < 2 && Math.abs(e.clientY - prev.y) < 2) {
+        return;
+      }
+      setHudVisible(true);
+      scheduleHide(2200);
+    };
+
+    const onMouseLeaveWindow = () => {
+      hudHoveredRef.current = false;
+      scheduleHide(350);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseleave', onMouseLeaveWindow);
     return () => {
-      window.removeEventListener('mousemove', revealHud);
-      window.removeEventListener('mousedown', revealHud);
+      window.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseleave', onMouseLeaveWindow);
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     };
   }, [settingsOpen]);
@@ -135,7 +158,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!offsetToast) return;
     setToastVisible(true);
-    const timer = window.setTimeout(() => setToastVisible(false), 1600);
+    const timer = window.setTimeout(() => setToastVisible(false), 1400);
     return () => window.clearTimeout(timer);
   }, [offsetToast]);
 
@@ -144,24 +167,36 @@ export const App: React.FC = () => {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden font-sans">
-      {/* Decoupled Theme Showcase Engine: receives ONLY LyricsFrame */}
+      {/* Decoupled COTODAMA Theme Showcase Engine: receives ONLY LyricsFrame */}
       <ThemeComponent frame={frame} />
 
-      {/* Auto-hiding Floating Controls HUD */}
+      {/* Zero-Chrome Hover-Only Floating Controls (opacity: 0 until mouse moves) */}
       <FloatingControls
         visible={hudVisible || settingsOpen}
         onOpenSettings={() => setSettingsOpen(true)}
+        onHoverChange={(hovered) => {
+          hudHoveredRef.current = hovered;
+          if (!hovered && !settingsOpen) {
+            if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+            hideTimerRef.current = window.setTimeout(() => {
+              if (!hudHoveredRef.current && !settingsOpen) {
+                setHudVisible(false);
+              }
+            }, 1400);
+          }
+        }}
       />
 
-      {/* Per-Track Offset Adjustment Toast */}
+      {/* Minimal Micro-Typography Offset Toast */}
       <AnimatePresence>
         {toastVisible && offsetToast && (
           <motion.div
             key={offsetToast.id}
-            initial={{ opacity: 0, y: 14, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.96 }}
-            className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#0b0b0d]/90 border border-white/[0.14] text-[13px] font-medium tabular-nums text-white shadow-2xl backdrop-blur-xl pointer-events-none"
+            initial={{ opacity: 0, y: 10, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: 6, filter: 'blur(6px)' }}
+            transition={{ duration: 0.45, ease: CINEMA_EASE }}
+            className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-md bg-[#0A0A0C]/88 border border-white/[0.12] font-mono text-[11px] uppercase tracking-[0.18em] tabular-nums text-white/90 shadow-2xl backdrop-blur-xl pointer-events-none"
           >
             {offsetToast.text}
           </motion.div>
