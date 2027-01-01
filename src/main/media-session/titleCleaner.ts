@@ -12,12 +12,64 @@ const NOISE_BRACKET_PATTERNS: RegExp[] = [
 ];
 
 const TRAILING_NOISE_PATTERNS: RegExp[] = [
-  /\s*\|\s*.*$/g,
-  /\s*\/\/\s*.*$/g,
   /(?:\s+|(?<=[」』】》\])]))(?:official\s+(?:music\s+)?video|official\s+audio|official\s+mv|lyric\s+video|lyrics?|m\/v|mv|4k|8k|hd|hq)\s*$/gi,
 ];
 
+const PURE_NOISE_SEGMENT_REGEX =
+  /^(?:official(?:\s+(?:music\s+)?video|\s+audio|\s+mv)?|music\s*video|lyric\s*video|lyrics?|m\/v|mv|4k|8k|hd|hq|60\s*fps|visualizer|官方(?:mv)?|完整版|動態歌詞)$/i;
+
 const ARTIST_SUFFIX_NOISE = /\s*(?:-\s*topic|official|vevo|music\s*channel)$/i;
+
+function stripSegmentNoise(segment: string): string {
+  let cleaned = segment.trim();
+  for (const pattern of NOISE_BRACKET_PATTERNS) {
+    cleaned = cleaned.replace(pattern, ' ');
+  }
+  for (const pattern of TRAILING_NOISE_PATTERNS) {
+    cleaned = cleaned.replace(pattern, '');
+  }
+  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  if (PURE_NOISE_SEGMENT_REGEX.test(cleaned)) {
+    return '';
+  }
+  return cleaned;
+}
+
+/**
+ * Selects the best segment when a YouTube title uses `|`, `｜`, or `//` delimiters.
+ * Handles both trailing noise ("Artist - Song | Official MV") AND leading tags
+ * ("KOLOR MV | KOLOR -【進退】Official Music Video").
+ */
+function pickPrimarySegment(rawTitle: string): string {
+  const parts = rawTitle
+    .split(/\s*(?:\||｜|\/\/)\s*/)
+    .map((part) => stripSegmentNoise(part))
+    .filter(Boolean);
+
+  if (parts.length === 0) return rawTitle;
+  if (parts.length === 1) return parts[0];
+
+  const scored = parts.map((seg, idx) => {
+    let score = 0;
+    // Prefer segments with explicit Artist - Song or CJK title brackets
+    if (/\s[-–—]\s|\s[-–—][「『【《]/.test(seg)) score += 45;
+    if (/[「『【《].+[」』】》]/.test(seg)) score += 35;
+    // Prefer segments that subsume another shorter prefix tag (e.g. "KOLOR" inside "KOLOR -【進退】")
+    const lower = seg.toLowerCase();
+    for (const other of parts) {
+      if (other !== seg && lower.includes(other.toLowerCase()) && seg.length > other.length) {
+        score += 30;
+      }
+    }
+    // Slight preference for more informative length & earlier tie-break
+    score += Math.min(20, seg.length);
+    score -= idx * 2;
+    return { seg, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0].seg;
+}
 
 /**
  * Cleans noisy streaming / YouTube titles (e.g. "[Official MV]", "(Lyrics)", "4K", "【動態歌詞】")
@@ -31,23 +83,16 @@ export function cleanTrackMetadata(rawTitle: string, rawArtist: string): Cleaned
   // Strip browser / YouTube tab suffixes
   title = title.replace(/\s*-\s*YouTube(?:\s+Music)?$/i, '').trim();
 
-  // Strip noisy bracketed annotations
-  for (const pattern of NOISE_BRACKET_PATTERNS) {
-    title = title.replace(pattern, ' ');
-  }
-
-  for (const pattern of TRAILING_NOISE_PATTERNS) {
-    title = title.replace(pattern, '');
-  }
-
-  title = title.replace(/\s+/g, ' ').trim();
+  // Choose the primary song segment across `|` / `//` separators without losing leading-tag titles
+  title = pickPrimarySegment(title);
+  title = stripSegmentNoise(title);
 
   // Clean artist suffixes like "YOASOBI - Topic" or "TaylorSwiftVEVO"
   artist = artist.replace(ARTIST_SUFFIX_NOISE, '').trim();
   artist = artist.replace(/\s*VEVO$/i, '').trim();
 
-  // If title follows "Artist - Song" (common on YouTube) and artist is empty or looks like a channel name
-  const dashSplit = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  // If title follows "Artist - Song" or "Artist -【Song】" (common on YouTube)
+  const dashSplit = title.match(/^(.+?)(?:\s+[-–—]\s+|\s+[-–—](?=[「『【《"']))(.+)$/);
   if (dashSplit) {
     const left = dashSplit[1].trim();
     const right = dashSplit[2].trim();

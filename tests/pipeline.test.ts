@@ -40,6 +40,15 @@ describe('YouTube & Media Session Title Cleaner', () => {
     expect(cleaned.artist).toBe('米津玄師');
     expect(cleaned.title).toBe('Lemon');
   });
+
+  it('keeps the song segment when YouTube puts a channel/MV prefix before "|"', () => {
+    const cleaned = cleanTrackMetadata(
+      'KOLOR MV | KOLOR -【進退】Official Music Video',
+      'officialKOLORvids',
+    );
+    expect(cleaned.artist).toBe('KOLOR');
+    expect(cleaned.title).toBe('進退');
+  });
 });
 
 describe('LRC & ELRC Parser', () => {
