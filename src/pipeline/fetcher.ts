@@ -138,10 +138,19 @@ export function scoreCandidate(candidate: LrclibRecord, query: LyricsQuery): num
 
   if (!cTitle) return -100;
 
+  let titleMatched = false;
   if (cTitle === qTitle) {
     score += 50;
+    titleMatched = true;
   } else if (cTitle.includes(qTitle) || qTitle.includes(cTitle)) {
     score += 25;
+    titleMatched = true;
+  }
+
+  // Reject candidates whose track title does not match at all (e.g. searching "C AllStar Precious"
+  // returns unrelated songs from the album "Precious Moment C AllCollection" like "再不再見").
+  if (!titleMatched) {
+    return -100;
   }
 
   let artistMatched = false;

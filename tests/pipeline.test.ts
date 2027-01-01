@@ -112,6 +112,25 @@ describe('YouTube & Media Session Title Cleaner', () => {
     expect(scoreCandidate(wrongEnglishSong, query)).toBeLessThan(20);
   });
 
+  it('rejects album-name false positives when track title does not match', () => {
+    const query: LyricsQuery = {
+      track_id: buildTrackId('C AllStar', 'Precious'),
+      title: 'Precious',
+      artist: 'C AllStar',
+      album: '',
+      duration_ms: 282_000,
+    };
+    const wrongAlbumTrack: LrclibRecord = {
+      id: 8093818,
+      trackName: '再不再見 - See You Again?',
+      artistName: 'C AllStar',
+      albumName: 'Precious Moment C AllCollection',
+      duration: 255,
+      syncedLyrics: '[00:15.09] 曾經說過帶你闖天地',
+    };
+    expect(scoreCandidate(wrongAlbumTrack, query)).toBeLessThan(20);
+  });
+
   it('extracts Chinese title alias from YouTube HTML when song is listed in English', () => {
     const sampleHtml = `
       {"title":{"runs":[{"text":"C AllStar - 逾越生死MV [Official] [官方]"}]}}
