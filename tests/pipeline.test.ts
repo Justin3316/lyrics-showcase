@@ -1,0 +1,131 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { cleanTrackMetadata } from '../src/main/media-session/titleCleaner';
+import { LyricsFetcher, type LyricsSource } from '../src/pipeline/fetcher';
+import { parseLrc } from '../src/pipeline/parser';
+import { LyricsLocalStore } from '../src/pipeline/store';
+import { buildTrackId, DEFAULT_PALETTE, type TrackInfo } from '../src/shared/types';
+
+describe('YouTube & Media Session Title Cleaner', () => {
+  it('strips [Official MV], (Lyrics), 4K and splits Artist - Title', () => {
+    const cleaned = cleanTrackMetadata(
+      'YOASOBI - アイドル (Idol) [Official Music Video] 4K - YouTube',
+      'Ayase / YOASOBI',
+    );
+    expect(cleaned.artist).toBe('YOASOBI');
+    expect(cleaned.title).toBe('アイドル (Idol)');
+  });
+
+  it('cleans CJK brackets and topic suffixes', () => {
+    const cleaned = cleanTrackMetadata(
+      '告五人【披星戴月的想你】Official MV (動態歌詞)',
+      '告五人 - Topic',
+    );
+    expect(cleaned.artist).toBe('告五人');
+    expect(cleaned.title).toBe('披星戴月的想你');
+  });
+
+  it('extracts CJK quotation song titles', () => {
+    const cleaned = cleanTrackMetadata('米津玄師「Lemon」 [Official MV]', 'YouTube Music');
+    expect(cleaned.artist).toBe('米津玄師');
+    expect(cleaned.title).toBe('Lemon');
+  });
+});
+
+describe('LRC & ELRC Parser', () => {
+  it('parses standard LRC with multiple timestamps per line and header offset', () => {
+    const lrc = `
+[ti:Test Song]
+[offset:500]
+[00:05.00]First line
+[00:10.00][00:20.00]Repeated chorus
+[00:15.50]Verse two
+`;
+    const timeline = parseLrc(lrc, 'artist::test song', 'test', 30_000);
+    expect(timeline.mode).toBe('synced');
+    expect(timeline.lines).toHaveLength(4);
+    expect(timeline.lines[0].start_ms).toBe(4500);
+    expect(timeline.lines[1].text).toBe('Repeated chorus');
+    expect(timeline.lines[2].text).toBe('Verse two');
+    expect(timeline.lines[3].start_ms).toBe(19500);
+    expect(timeline.lines[3].text).toBe('Repeated chorus');
+  });
+
+  it('parses Enhanced LRC (ELRC) word-level timestamps', () => {
+    const elrc = `[00:03.00]<00:03.00>Hello <00:03.50>neon <00:04.10>world`;
+    const timeline = parseLrc(elrc, 'a::b', 'elrc', 10_000);
+    expect(timeline.mode).toBe('synced');
+    expect(timeline.lines[0].text).toBe('Hello neon world');
+    expect(timeline.lines[0].words).toHaveLength(3);
+    expect(timeline.lines[0].words?.[1]).toMatchObject({
+      text: 'neon ',
+      start_ms: 3500,
+      end_ms: 4100,
+    });
+  });
+
+  it('gracefully degrades to plain or ambient mode', () => {
+    const plain = parseLrc('Just plain lyrics\nSecond line', 'a::b', 'test');
+    expect(plain.mode).toBe('plain');
+    expect(plain.lines).toHaveLength(2);
+
+    const ambient = parseLrc('   ', 'a::b', 'test');
+    expect(ambient.mode).toBe('ambient');
+    expect(ambient.lines).toHaveLength(0);
+  });
+});
+
+describe('Local Store & Parallel Racing Fetcher', () => {
+  it('persists per-track offset_ms and races sources preferring fastest synced hit', async () => {
+    const tmpFile = path.join(os.tmpdir(), `lyrics-showcase-test-${Date.now()}.json`);
+    const store = new LyricsLocalStore(tmpFile);
+
+    const trackId = buildTrackId('Test Artist', 'Neon Song');
+    expect(store.adjustOffset(trackId, 100)).toBe(100);
+    expect(store.adjustOffset(trackId, -300)).toBe(-200);
+
+    // Reload from disk to verify persistence
+    const reloaded = new LyricsLocalStore(tmpFile);
+    expect(reloaded.getOffset(trackId)).toBe(-200);
+
+    const slowPlainSource: LyricsSource = {
+      name: 'slow-plain',
+      async fetch(q) {
+        await new Promise((r) => setTimeout(r, 80));
+        return parseLrc('Plain fallback only', q.track_id, 'slow-plain');
+      },
+    };
+    const fastSyncedSource: LyricsSource = {
+      name: 'fast-synced',
+      async fetch(q) {
+        await new Promise((r) => setTimeout(r, 10));
+        return parseLrc('[00:01.00]Synced winner', q.track_id, 'fast-synced');
+      },
+    };
+
+    const fetcher = new LyricsFetcher(reloaded, [slowPlainSource, fastSyncedSource]);
+    const track: TrackInfo = {
+      track_id: trackId,
+      title: 'Neon Song',
+      raw_title: 'Neon Song',
+      artist: 'Test Artist',
+      album: '',
+      cover_url: null,
+      duration_ms: 180_000,
+      source: 'smtc',
+      palette: DEFAULT_PALETTE,
+    };
+
+    const firstResult = await fetcher.fetchForTrack(track);
+    expect(firstResult.mode).toBe('synced');
+    expect(firstResult.source).toBe('fast-synced');
+
+    // Second fetch should hit local cache instantly
+    const cachedResult = await fetcher.fetchForTrack(track);
+    expect(cachedResult.source).toContain('cache');
+
+    fs.rmSync(tmpFile, { force: true });
+  });
+});

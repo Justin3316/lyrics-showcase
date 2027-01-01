@@ -1,0 +1,271 @@
+import { BrowserWindow, globalShortcut, ipcMain } from 'electron';
+import { LyricsFetcher } from '../pipeline/fetcher';
+import { createAmbientTimeline } from '../pipeline/parser';
+import { LyricsLocalStore } from '../pipeline/store';
+import {
+  IPC_CHANNELS,
+  type DemoControlPayload,
+  type FingerprintConfig,
+  type FingerprintState,
+  type InitialAppState,
+  type LyricsTimeline,
+  type MediaSessionSnapshot,
+} from '../shared/types';
+import { FingerprintService } from './fingerprint';
+import { MediaSessionManager } from './media-session';
+
+export class MainIpcController {
+  private readonly getWindow: () => BrowserWindow | null;
+  private readonly mediaSession: MediaSessionManager;
+  private readonly store: LyricsLocalStore;
+  private readonly fetcher: LyricsFetcher;
+  private readonly fingerprintService: FingerprintService;
+
+  private activeTrackId: string | null = null;
+  private activeTimeline: LyricsTimeline | null = null;
+  private fingerprintState: FingerprintState = { status: 'idle' };
+  private fetchVersion = 0;
+  private overlayMode = false;
+
+  constructor(
+    getWindow: () => BrowserWindow | null,
+    mediaSession: MediaSessionManager,
+    store: LyricsLocalStore,
+  ) {
+    this.getWindow = getWindow;
+    this.mediaSession = mediaSession;
+    this.store = store;
+    this.fetcher = new LyricsFetcher(store);
+    const settings = store.getSettings();
+    this.overlayMode = settings.overlayMode;
+    this.fingerprintService = new FingerprintService(settings.fingerprint);
+  }
+
+  register(): void {
+    this.mediaSession.on('snapshot', (snapshot: MediaSessionSnapshot) => {
+      this.handleMediaSnapshot(snapshot);
+    });
+
+    ipcMain.handle(IPC_CHANNELS.GET_INITIAL_STATE, (): InitialAppState => {
+      const session = this.mediaSession.getCurrentSnapshot();
+      const trackId = session.track?.track_id;
+      const offsetMs = trackId ? this.store.getOffset(trackId) : 0;
+      const timeline = this.mediaSession.isDemoEnabled()
+        ? this.mediaSession.getDemoTimeline()
+        : this.activeTimeline;
+
+      return {
+        session,
+        timeline,
+        offset_ms: offsetMs,
+        settings: this.store.getSettings(),
+        demoEnabled: this.mediaSession.isDemoEnabled(),
+        fingerprintState: this.fingerprintState,
+      };
+    });
+
+    ipcMain.handle(
+      IPC_CHANNELS.ADJUST_OFFSET,
+      (_event, trackId: string, deltaMs: number): number => {
+        const updated = this.store.adjustOffset(trackId, deltaMs);
+        this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
+          track_id: trackId,
+          offset_ms: updated,
+        });
+        return updated;
+      },
+    );
+
+    ipcMain.handle(IPC_CHANNELS.RESET_OFFSET, (_event, trackId: string): number => {
+      const updated = this.store.setOffset(trackId, 0);
+      this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
+        track_id: trackId,
+        offset_ms: updated,
+      });
+      return updated;
+    });
+
+    ipcMain.handle(IPC_CHANNELS.SET_OVERLAY_MODE, (_event, enabled: boolean): boolean => {
+      this.applyOverlayMode(enabled);
+      return this.overlayMode;
+    });
+
+    ipcMain.handle(IPC_CHANNELS.SET_THEME, (_event, themeId: string): void => {
+      this.store.updateSettings({ themeId });
+    });
+
+    ipcMain.handle(
+      IPC_CHANNELS.UPDATE_FINGERPRINT_CONFIG,
+      (_event, partial: Partial<FingerprintConfig>) => {
+        const current = this.store.getSettings();
+        const updated = this.store.updateSettings({
+          fingerprint: { ...current.fingerprint, ...partial },
+        });
+        this.fingerprintService.updateConfig(updated.fingerprint);
+        return updated;
+      },
+    );
+
+    ipcMain.handle(
+      IPC_CHANNELS.IDENTIFY_AUDIO_BUFFER,
+      async (_event, audioBase64: string, mimeType: string): Promise<FingerprintState> => {
+        this.setFingerprintState({ status: 'identifying', message: '正在比對音訊指紋…' });
+        try {
+          const match = await this.fingerprintService.identifyBase64(audioBase64, mimeType);
+          if (!match) {
+            this.setFingerprintState({
+              status: 'not_found',
+              message: '無法辨識目前播放的音訊，請再試一次',
+            });
+            return this.fingerprintState;
+          }
+          this.mediaSession.applyFingerprintMatch(match.track, match.position_ms);
+          this.setFingerprintState({
+            status: 'matched',
+            message: `已辨識：${match.track.artist} - ${match.track.title}`,
+            lastMatchedAt: Date.now(),
+          });
+          return this.fingerprintState;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '音訊辨識失敗';
+          this.setFingerprintState({ status: 'error', message: msg });
+          return this.fingerprintState;
+        }
+      },
+    );
+
+    ipcMain.handle(IPC_CHANNELS.TRIGGER_DEMO_MODE, (_event, payload: DemoControlPayload) => {
+      this.mediaSession.setDemoMode(payload.enabled, payload.trackIndex);
+    });
+
+    ipcMain.handle(IPC_CHANNELS.DEMO_SEEK, (_event, positionMs: number) => {
+      this.mediaSession.demoSeek(positionMs);
+    });
+
+    ipcMain.handle(IPC_CHANNELS.DEMO_PLAY_PAUSE, () => {
+      this.mediaSession.demoTogglePlayPause();
+    });
+
+    ipcMain.handle(IPC_CHANNELS.REFRESH_LYRICS, async () => {
+      const snapshot = this.mediaSession.getCurrentSnapshot();
+      if (snapshot.track && !this.mediaSession.isDemoEnabled()) {
+        await this.fetchLyricsForSnapshot(snapshot, true);
+      }
+    });
+
+    ipcMain.handle(IPC_CHANNELS.MINIMIZE_WINDOW, () => {
+      this.getWindow()?.minimize();
+    });
+
+    ipcMain.handle(IPC_CHANNELS.CLOSE_WINDOW, () => {
+      this.getWindow()?.close();
+    });
+  }
+
+  registerGlobalShortcuts(): void {
+    // Allow global offset tuning even while unfocused in overlay mode
+    try {
+      globalShortcut.register('CommandOrControl+Shift+[', () => {
+        this.nudgeCurrentTrackOffset(-100);
+      });
+      globalShortcut.register('CommandOrControl+Shift+]', () => {
+        this.nudgeCurrentTrackOffset(100);
+      });
+    } catch (err) {
+      console.warn('[MainIpcController] Failed to register global shortcuts:', err);
+    }
+  }
+
+  unregisterGlobalShortcuts(): void {
+    globalShortcut.unregisterAll();
+  }
+
+  applyOverlayMode(enabled: boolean): void {
+    this.overlayMode = enabled;
+    this.store.updateSettings({ overlayMode: enabled });
+
+    const win = this.getWindow();
+    if (!win) return;
+
+    win.setAlwaysOnTop(enabled, 'screen-saver');
+    if (enabled) {
+      win.setBackgroundColor('#00000000');
+      win.setHasShadow(false);
+    } else {
+      win.setBackgroundColor('#09090b');
+      win.setHasShadow(true);
+    }
+  }
+
+  private nudgeCurrentTrackOffset(deltaMs: number): void {
+    const trackId = this.mediaSession.getCurrentSnapshot().track?.track_id;
+    if (!trackId) return;
+    const updated = this.store.adjustOffset(trackId, deltaMs);
+    this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
+      track_id: trackId,
+      offset_ms: updated,
+    });
+    this.sendToRenderer(IPC_CHANNELS.SHORTCUT_OFFSET_DELTA, deltaMs);
+  }
+
+  private handleMediaSnapshot(snapshot: MediaSessionSnapshot): void {
+    this.sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, snapshot);
+
+    const nextTrackId = snapshot.track?.track_id ?? null;
+    if (nextTrackId === this.activeTrackId) {
+      return;
+    }
+
+    this.activeTrackId = nextTrackId;
+
+    if (!snapshot.track) {
+      this.activeTimeline = null;
+      this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, createAmbientTimeline('', 'none'));
+      return;
+    }
+
+    const offsetMs = this.store.getOffset(snapshot.track.track_id);
+    this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
+      track_id: snapshot.track.track_id,
+      offset_ms: offsetMs,
+    });
+
+    if (this.mediaSession.isDemoEnabled()) {
+      const demoTimeline = this.mediaSession.getDemoTimeline();
+      if (demoTimeline) {
+        this.activeTimeline = demoTimeline;
+        this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, demoTimeline);
+      }
+      return;
+    }
+
+    void this.fetchLyricsForSnapshot(snapshot, false);
+  }
+
+  private async fetchLyricsForSnapshot(
+    snapshot: MediaSessionSnapshot,
+    bypassCache: boolean,
+  ): Promise<void> {
+    if (!snapshot.track) return;
+    const version = ++this.fetchVersion;
+    const timeline = await this.fetcher.fetchForTrack(snapshot.track, { bypassCache });
+
+    // Ignore stale results if user already skipped to another song
+    if (version !== this.fetchVersion) return;
+
+    this.activeTimeline = timeline;
+    this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, timeline);
+  }
+
+  private setFingerprintState(state: FingerprintState): void {
+    this.fingerprintState = state;
+    this.sendToRenderer(IPC_CHANNELS.FINGERPRINT_STATUS, state);
+  }
+
+  private sendToRenderer(channel: string, payload: unknown): void {
+    const win = this.getWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(channel, payload);
+    }
+  }
+}

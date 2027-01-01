@@ -1,0 +1,283 @@
+import { create } from 'zustand';
+import {
+  DEFAULT_PALETTE,
+  type AppSettings,
+  type FingerprintConfig,
+  type FingerprintState,
+  type LyricsFrame,
+  type LyricsTimeline,
+  type MediaSessionSnapshot,
+  type TrackPalette,
+} from '../../shared/types';
+import { captureAudioClip } from '../engine/audioCapture';
+import { extractPaletteFromCover, fallbackPaletteForTrack } from '../engine/colorExtractor';
+import { computeLyricsFrame, LocalClockInterpolator } from '../engine/syncEngine';
+
+const interpolator = new LocalClockInterpolator();
+
+const EMPTY_SESSION: MediaSessionSnapshot = {
+  track: null,
+  position_ms: 0,
+  is_playing: false,
+  updated_at_ms: Date.now(),
+  playback_rate: 1,
+};
+
+const DEFAULT_SETTINGS: AppSettings = {
+  themeId: 'liquid-glass',
+  overlayMode: false,
+  fingerprint: {
+    provider: 'none',
+    autoFallback: false,
+    captureDurationMs: 5000,
+  },
+};
+
+const INITIAL_FRAME: LyricsFrame = computeLyricsFrame({
+  track: null,
+  timeline: null,
+  currentTimeMs: 0,
+  offsetMs: 0,
+  isPlaying: false,
+  overlayMode: false,
+});
+
+interface LyricsStoreState {
+  session: MediaSessionSnapshot;
+  timeline: LyricsTimeline | null;
+  offsetMs: number;
+  themeId: string;
+  overlayMode: boolean;
+  demoEnabled: boolean;
+  demoTrackIndex: number;
+  settings: AppSettings;
+  fingerprintState: FingerprintState;
+  paletteCache: Record<string, TrackPalette>;
+  offsetToast: { text: string; id: number } | null;
+  frame: LyricsFrame;
+
+  // Actions
+  initialize(): Promise<void>;
+  applyMediaSnapshot(snapshot: MediaSessionSnapshot): void;
+  applyTimeline(timeline: LyricsTimeline): void;
+  applyOffset(trackId: string, offsetMs: number, showToast?: boolean): void;
+  tickFrame(nowPerfMs: number): void;
+  adjustOffset(deltaMs: number): Promise<void>;
+  resetOffset(): Promise<void>;
+  setTheme(themeId: string): Promise<void>;
+  setOverlayMode(enabled: boolean): Promise<void>;
+  toggleDemoMode(enabled: boolean, trackIndex?: number): Promise<void>;
+  demoSeek(positionMs: number): Promise<void>;
+  demoPlayPause(): Promise<void>;
+  refreshLyrics(): Promise<void>;
+  updateFingerprintConfig(partial: Partial<FingerprintConfig>): Promise<void>;
+  triggerAudioFingerprint(): Promise<void>;
+  setFingerprintState(state: FingerprintState): void;
+}
+
+function enrichTrackWithPalette(
+  session: MediaSessionSnapshot,
+  paletteCache: Record<string, TrackPalette>,
+): MediaSessionSnapshot['track'] {
+  if (!session.track) return null;
+  const cached = paletteCache[session.track.track_id];
+  if (cached) {
+    return { ...session.track, palette: cached };
+  }
+  const hasCustomPalette =
+    session.track.palette &&
+    session.track.palette.dominant !== DEFAULT_PALETTE.dominant;
+  return {
+    ...session.track,
+    palette: hasCustomPalette
+      ? session.track.palette
+      : fallbackPaletteForTrack(session.track.track_id),
+  };
+}
+
+export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
+  session: EMPTY_SESSION,
+  timeline: null,
+  offsetMs: 0,
+  themeId: 'liquid-glass',
+  overlayMode: false,
+  demoEnabled: false,
+  demoTrackIndex: 0,
+  settings: DEFAULT_SETTINGS,
+  fingerprintState: { status: 'idle' },
+  paletteCache: {},
+  offsetToast: null,
+  frame: INITIAL_FRAME,
+
+  async initialize() {
+    const bridge = window.lyricsBridge;
+    if (!bridge) {
+      return;
+    }
+
+    const initial = await bridge.getInitialState();
+    interpolator.syncFromSnapshot(initial.session, performance.now());
+
+    set({
+      session: initial.session,
+      timeline: initial.timeline,
+      offsetMs: initial.offset_ms,
+      themeId: initial.settings.themeId,
+      overlayMode: initial.settings.overlayMode,
+      demoEnabled: initial.demoEnabled,
+      settings: initial.settings,
+      fingerprintState: initial.fingerprintState,
+    });
+
+    if (initial.session.track) {
+      void get().applyMediaSnapshot(initial.session);
+    }
+    get().tickFrame(performance.now());
+  },
+
+  applyMediaSnapshot(snapshot) {
+    const nowPerf = performance.now();
+    const prevTrackId = get().session.track?.track_id;
+    interpolator.syncFromSnapshot(snapshot, nowPerf);
+
+    set({ session: snapshot });
+
+    // Extract album cover palette once per track
+    const track = snapshot.track;
+    if (track && track.track_id !== prevTrackId && !get().paletteCache[track.track_id]) {
+      const hasPreset =
+        track.source === 'demo' && track.palette.dominant !== DEFAULT_PALETTE.dominant;
+      if (hasPreset) {
+        set((s) => ({
+          paletteCache: { ...s.paletteCache, [track.track_id]: track.palette },
+        }));
+      } else {
+        void extractPaletteFromCover(track.cover_url, track.track_id).then((palette) => {
+          set((s) => ({
+            paletteCache: { ...s.paletteCache, [track.track_id]: palette },
+          }));
+        });
+      }
+    }
+
+    get().tickFrame(nowPerf);
+  },
+
+  applyTimeline(timeline) {
+    set({ timeline });
+    get().tickFrame(performance.now());
+  },
+
+  applyOffset(trackId, offsetMs, showToast = false) {
+    const currentTrackId = get().session.track?.track_id;
+    if (currentTrackId && trackId && currentTrackId !== trackId) return;
+
+    const sign = offsetMs > 0 ? '+' : '';
+    set({
+      offsetMs,
+      ...(showToast
+        ? { offsetToast: { text: `同步偏移 ${sign}${offsetMs}ms`, id: Date.now() } }
+        : {}),
+    });
+    get().tickFrame(performance.now());
+  },
+
+  tickFrame(nowPerfMs) {
+    const state = get();
+    const currentTimeMs = interpolator.getPositionMs(nowPerfMs);
+    const enrichedTrack = enrichTrackWithPalette(state.session, state.paletteCache);
+
+    const nextFrame = computeLyricsFrame({
+      track: enrichedTrack,
+      timeline: state.timeline,
+      currentTimeMs,
+      offsetMs: state.offsetMs,
+      isPlaying: state.session.is_playing,
+      overlayMode: state.overlayMode,
+    });
+
+    set({ frame: nextFrame });
+  },
+
+  async adjustOffset(deltaMs) {
+    const trackId = get().session.track?.track_id;
+    if (!trackId) return;
+    const bridge = window.lyricsBridge;
+    const updated = bridge
+      ? await bridge.adjustOffset(trackId, deltaMs)
+      : get().offsetMs + deltaMs;
+    get().applyOffset(trackId, updated, true);
+  },
+
+  async resetOffset() {
+    const trackId = get().session.track?.track_id;
+    if (!trackId) return;
+    const bridge = window.lyricsBridge;
+    const updated = bridge ? await bridge.resetOffset(trackId) : 0;
+    get().applyOffset(trackId, updated, true);
+  },
+
+  async setTheme(themeId) {
+    set({ themeId });
+    await window.lyricsBridge?.setTheme(themeId);
+  },
+
+  async setOverlayMode(enabled) {
+    const result = (await window.lyricsBridge?.setOverlayMode(enabled)) ?? enabled;
+    set({ overlayMode: result });
+    get().tickFrame(performance.now());
+  },
+
+  async toggleDemoMode(enabled, trackIndex) {
+    const nextIdx = trackIndex ?? get().demoTrackIndex;
+    set({ demoEnabled: enabled, demoTrackIndex: nextIdx });
+    await window.lyricsBridge?.toggleDemoMode({ enabled, trackIndex: nextIdx });
+  },
+
+  async demoSeek(positionMs) {
+    await window.lyricsBridge?.demoSeek(positionMs);
+  },
+
+  async demoPlayPause() {
+    await window.lyricsBridge?.demoPlayPause();
+  },
+
+  async refreshLyrics() {
+    await window.lyricsBridge?.refreshLyrics();
+  },
+
+  async updateFingerprintConfig(partial) {
+    const updated = await window.lyricsBridge?.updateFingerprintConfig(partial);
+    if (updated) {
+      set({ settings: updated });
+    }
+  },
+
+  async triggerAudioFingerprint() {
+    const bridge = window.lyricsBridge;
+    if (!bridge) return;
+    const durationMs = get().settings.fingerprint.captureDurationMs || 5000;
+    set({
+      fingerprintState: {
+        status: 'listening',
+        message: `正在聆聽環境/系統音訊 (${Math.round(durationMs / 1000)}s)…`,
+      },
+    });
+    try {
+      const clip = await captureAudioClip(durationMs);
+      const result = await bridge.identifyAudioBuffer(clip.base64, clip.mimeType);
+      set({ fingerprintState: result });
+    } catch (err) {
+      set({
+        fingerprintState: {
+          status: 'error',
+          message: err instanceof Error ? err.message : '音訊擷取失敗',
+        },
+      });
+    }
+  },
+
+  setFingerprintState(fingerprintState) {
+    set({ fingerprintState });
+  },
+}));
