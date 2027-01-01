@@ -10,6 +10,13 @@ body,
   margin: 0;
   padding: 0;
   background: transparent;
+  font-family: 'Plus Jakarta Sans', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei UI',
+    system-ui, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 .drag-region {

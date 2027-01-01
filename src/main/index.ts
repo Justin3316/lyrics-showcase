@@ -17,6 +17,7 @@ function createMainWindow(store: LyricsLocalStore): BrowserWindow {
     minHeight: 220,
     frame: false,
     transparent: true,
+    fullscreenable: true,
     backgroundColor: settings.overlayMode ? '#00000000' : '#09090b',
     alwaysOnTop: settings.overlayMode,
     hasShadow: !settings.overlayMode,
@@ -53,6 +54,7 @@ app.whenReady().then(() => {
   ipcController.register();
 
   mainWindow = createMainWindow(store);
+  ipcController.bindWindowEvents(mainWindow);
   ipcController.registerGlobalShortcuts();
 
   mediaSession.start();
@@ -67,6 +69,7 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       mainWindow = createMainWindow(store);
+      ipcController?.bindWindowEvents(mainWindow);
     }
   });
 });

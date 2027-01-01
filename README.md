@@ -18,10 +18,9 @@
 - **60fps 本機平滑計時與 Per-Track Offset 記憶**
   - 前端透過 `requestAnimationFrame` + 單調時鐘平滑內插，跳轉（Seek）或暫停時即時重新校準。
   - `[` / `]`（全域 `Ctrl+Shift+[` / `]`）微調 `±100ms`，自動依 `track_id` 寫入本地設定，下次播到同首歌自動套用。
-- **3 款嚴格解耦的展示主題（僅消費 `LyricsFrame`）**
-  1. **Liquid Album Glass**：擷取封面主色調做動態漸層毛玻璃，搭配 Apple Music 風格景深聚焦滾動。
-  2. **Retro MV / Karaoke**：底部置中字幕條、高對比描邊字體、逐行/逐字卡拉 OK 掃描高亮，支援**透明視窗置頂模式（Overlay）**。
-  3. **Kinetic Poster**：大字體海報排版，隨歌詞切換呈現強烈字重與位移轉場。
+- **2 款嚴格解耦的展示主題（僅消費 `LyricsFrame`）**
+  1. **Liquid Glass**：擷取封面主色調做動態漸層毛玻璃，搭配 Apple Music 風格景深聚焦滾動。
+  2. **Kinetic Poster**：現代編輯海報排版，隨歌詞切換呈現流暢字重與位移轉場。
 - **開箱即用 Demo 模式**：未偵測到播放中音源時自動載入內建 ELRC / 中文 LRC 示範曲目，立即體驗三款主題與所有互動功能。
 
 ---
@@ -58,7 +57,8 @@ npm test           # 執行單元測試（標題清理、LRC/ELRC 解析、並�
 | `[` / `]` | 調整目前曲目歌詞偏移 `-100ms` / `+100ms`（自動記憶） |
 | `Ctrl+Shift+[` / `]` | 全域微調歌詞偏移（Overlay 置頂無焦點時亦有效） |
 | `\` | 重設目前曲目偏移為 `0ms` |
-| `1` / `2` / `3` | 切換 Liquid Album Glass / Retro MV / Kinetic Poster 主題 |
+| `1` / `2` | 切換 Liquid Glass / Kinetic Poster 主題 |
+| `F` / `F11` | 切換全螢幕模式（按 `Esc` 退出） |
 | `O` | 切換透明視窗置頂模式（Overlay） |
 
 ---
@@ -84,7 +84,7 @@ npm test           # 執行單元測試（標題清理、LRC/ELRC 解析、並�
 │       ├── engine/          # 60fps 平滑時間軸引擎、封面取色器、音訊樣本擷取
 │       ├── state/           # Zustand store
 │       ├── components/      # 自動隱藏懸浮控制列與設定面板
-│       └── themes/          # 解耦主題元件 (LiquidGlass, RetroMV, KineticPoster) 與 ThemeManifest 註冊表
+│       └── themes/          # 解耦主題元件 (LiquidGlass, KineticPoster) 與 ThemeManifest 註冊表
 ├── tests/                   # Vitest 單元測試
 └── SPEC.md                  # v1 MVP 完整規格文件
 ```

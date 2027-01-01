@@ -189,7 +189,7 @@ export const LiquidGlassTheme: React.FC<ThemeComponentProps> = ({ frame }) => {
                     }}
                   />
                 </div>
-                <div className="mt-1.5 flex justify-between text-[11px] font-mono text-white/55">
+                <div className="mt-1.5 flex justify-between text-[11px] font-medium tabular-nums text-white/55">
                   <span>{formatTime(current_time_ms)}</span>
                   <span>{formatTime(track.duration_ms)}</span>
                 </div>

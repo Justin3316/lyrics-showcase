@@ -41,6 +41,9 @@ export const App: React.FC = () => {
         s.applyOffset(s.session.track.track_id, s.offsetMs, true);
       }
     });
+    const unsubFullScreen = bridge.onFullScreenChange((isFull) => {
+      useLyricsStore.getState().setFullScreenState(isFull);
+    });
 
     return () => {
       unsubMedia();
@@ -48,6 +51,7 @@ export const App: React.FC = () => {
       unsubOffset();
       unsubFp();
       unsubShortcut();
+      unsubFullScreen();
     };
   }, []);
 
@@ -62,7 +66,7 @@ export const App: React.FC = () => {
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  // Local keyboard shortcuts: [ / ] (±100ms), \ (reset), 1-3 (themes), O (overlay)
+  // Local keyboard shortcuts: [ / ] (±100ms), \ (reset), 1-2 (themes), F/F11 (fullscreen), O (overlay)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -85,11 +89,17 @@ export const App: React.FC = () => {
       } else if (event.key === '\\') {
         event.preventDefault();
         void store.resetOffset();
-      } else if (event.key === '1' || event.key === '2' || event.key === '3') {
+      } else if (event.key === '1' || event.key === '2') {
         const idx = Number(event.key) - 1;
         if (THEME_REGISTRY[idx]) {
           void store.setTheme(THEME_REGISTRY[idx].id);
         }
+      } else if (event.key === 'F11' || event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        void store.toggleFullScreen();
+      } else if (event.key === 'Escape' && !settingsOpen && store.isFullScreen) {
+        event.preventDefault();
+        void store.toggleFullScreen();
       } else if (event.key.toLowerCase() === 'o') {
         void store.setOverlayMode(!store.overlayMode);
       }
@@ -97,7 +107,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [settingsOpen]);
 
   // Auto-hide HUD after 3.2s of mouse inactivity
   useEffect(() => {
@@ -133,7 +143,7 @@ export const App: React.FC = () => {
   const ThemeComponent = activeTheme.component;
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden">
+    <main className="relative w-screen h-screen overflow-hidden font-sans">
       {/* Decoupled Theme Showcase Engine: receives ONLY LyricsFrame */}
       <ThemeComponent frame={frame} />
 
@@ -148,10 +158,10 @@ export const App: React.FC = () => {
         {toastVisible && offsetToast && (
           <motion.div
             key={offsetToast.id}
-            initial={{ opacity: 0, y: 16, scale: 0.95 }}
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.95 }}
-            className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-zinc-950/85 border border-white/20 text-sm font-mono font-semibold text-amber-300 shadow-2xl backdrop-blur-xl pointer-events-none"
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[#0b0b0d]/90 border border-white/[0.14] text-[13px] font-medium tabular-nums text-white shadow-2xl backdrop-blur-xl pointer-events-none"
           >
             {offsetToast.text}
           </motion.div>

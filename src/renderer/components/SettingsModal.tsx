@@ -40,32 +40,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-zinc-900 border border-white/15 shadow-2xl overflow-hidden text-white">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+      <div className="w-full max-w-lg rounded-2xl bg-[#111113] border border-white/[0.12] shadow-2xl overflow-hidden text-white">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
           <div>
-            <h2 className="text-base font-bold">音訊指紋辨識與快捷鍵設定</h2>
-            <p className="text-xs text-white/55 mt-0.5">
+            <h2 className="text-[15px] font-semibold tracking-tight">音訊指紋辨識與快捷鍵設定</h2>
+            <p className="text-xs text-white/50 mt-0.5">
               當 OS Media Session 讀不到曲目資訊時的備援辨識設定
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-white/60 hover:bg-white/10 hover:text-white"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-white/[0.05] border border-white/[0.1] text-white/75 hover:bg-white/[0.12] hover:text-white transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>關閉</span>
           </button>
         </div>
 
         <form onSubmit={(e) => void handleSave(e)} className="p-6 space-y-4 text-sm">
           <div>
-            <label className="block text-xs font-medium text-white/75 mb-1.5">
+            <label className="block text-xs font-medium text-white/70 mb-1.5">
               辨識服務提供者 (Fallback Provider)
             </label>
             <select
               value={provider}
               onChange={(e) => setProvider(e.target.value as FingerprintConfig['provider'])}
-              className="w-full rounded-lg bg-zinc-950 border border-white/15 px-3 py-2 text-white focus:outline-none focus:border-violet-400"
+              className="w-full rounded-lg bg-[#09090b] border border-white/[0.14] px-3 py-2 text-white focus:outline-none focus:border-white/40"
             >
               <option value="none">停用（僅使用 OS Media Session）</option>
               <option value="audd">AudD API (api.audd.io)</option>
@@ -75,7 +76,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
           {provider === 'audd' && (
             <div>
-              <label className="block text-xs font-medium text-white/75 mb-1.5">
+              <label className="block text-xs font-medium text-white/70 mb-1.5">
                 AudD API Token
               </label>
               <input
@@ -83,7 +84,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                 value={auddToken}
                 onChange={(e) => setAuddToken(e.target.value)}
                 placeholder="輸入 AudD api_token（或設定 AUDD_API_TOKEN 環境變數）"
-                className="w-full rounded-lg bg-zinc-950 border border-white/15 px-3 py-2 text-white focus:outline-none focus:border-violet-400"
+                className="w-full rounded-lg bg-[#09090b] border border-white/[0.14] px-3 py-2 text-white focus:outline-none focus:border-white/40"
               />
             </div>
           )}
@@ -91,7 +92,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
           {provider === 'acrcloud' && (
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-white/75 mb-1">
+                <label className="block text-xs font-medium text-white/70 mb-1">
                   ACRCloud Host
                 </label>
                 <input
@@ -99,30 +100,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
                   value={acrHost}
                   onChange={(e) => setAcrHost(e.target.value)}
                   placeholder="identify-ap-southeast-1.acrcloud.com"
-                  className="w-full rounded-lg bg-zinc-950 border border-white/15 px-3 py-2 text-white"
+                  className="w-full rounded-lg bg-[#09090b] border border-white/[0.14] px-3 py-2 text-white focus:outline-none focus:border-white/40"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-white/75 mb-1">
+                  <label className="block text-xs font-medium text-white/70 mb-1">
                     Access Key
                   </label>
                   <input
                     type="text"
                     value={acrKey}
                     onChange={(e) => setAcrKey(e.target.value)}
-                    className="w-full rounded-lg bg-zinc-950 border border-white/15 px-3 py-2 text-white"
+                    className="w-full rounded-lg bg-[#09090b] border border-white/[0.14] px-3 py-2 text-white focus:outline-none focus:border-white/40"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-white/75 mb-1">
+                  <label className="block text-xs font-medium text-white/70 mb-1">
                     Access Secret
                   </label>
                   <input
                     type="password"
                     value={acrSecret}
                     onChange={(e) => setAcrSecret(e.target.value)}
-                    className="w-full rounded-lg bg-zinc-950 border border-white/15 px-3 py-2 text-white"
+                    className="w-full rounded-lg bg-[#09090b] border border-white/[0.14] px-3 py-2 text-white focus:outline-none focus:border-white/40"
                   />
                 </div>
               </div>
@@ -130,7 +131,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
           )}
 
           <div>
-            <label className="block text-xs font-medium text-white/75 mb-1.5">
+            <label className="block text-xs font-medium text-white/70 mb-1.5 tabular-nums">
               取樣秒數：{durationSec} 秒（建議 4–6 秒）
             </label>
             <input
@@ -139,27 +140,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               max={6}
               value={durationSec}
               onChange={(e) => setDurationSec(Number(e.target.value))}
-              className="w-full accent-violet-400"
+              className="w-full accent-white"
             />
           </div>
 
-          <div className="rounded-xl bg-white/5 border border-white/10 p-3.5 text-xs text-white/70 space-y-1">
+          <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] p-3.5 text-xs text-white/70 space-y-1.5">
             <div className="font-semibold text-white/90 mb-1">快捷鍵總覽</div>
             <div>
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">[</kbd> /{' '}
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">]</kbd> ：微調歌詞偏移
-              ±100ms（全域快捷鍵支援 <span className="font-mono">Ctrl+Shift+[ / ]</span>）
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">[</kbd> /{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">]</kbd> ：微調歌詞偏移
+              ±100ms（全域支援 <span>Ctrl+Shift+[ / ]</span>）
             </div>
             <div>
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">\</kbd> ：重設目前曲目偏移為 0ms
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">\</kbd> ：重設目前曲目偏移為 0ms
             </div>
             <div>
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">1</kbd>{' '}
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">2</kbd>{' '}
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">3</kbd> ：快速切換三款主題
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">1</kbd> /{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">2</kbd> ：快速切換 Liquid Glass 與 Kinetic Poster 主題
             </div>
             <div>
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">O</kbd> ：切換透明置頂 Overlay 模式
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">F</kbd> /{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">F11</kbd> ：切換全螢幕顯示（按 Esc 可退出）
+            </div>
+            <div>
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">O</kbd> ：切換透明置頂模式
             </div>
           </div>
 
@@ -167,13 +171,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 text-white/80"
+              className="px-4 py-2 rounded-lg text-xs font-medium bg-white/[0.06] border border-white/[0.1] hover:bg-white/[0.12] text-white/85 transition-colors"
             >
               取消
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-lg text-xs font-semibold bg-violet-500 hover:bg-violet-400 text-white"
+              className="px-4 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-neutral-200 text-neutral-950 transition-colors"
             >
               儲存設定
             </button>

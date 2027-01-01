@@ -1,4 +1,4 @@
-import { BrowserWindow, globalShortcut, ipcMain } from 'electron';
+import { BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import { LyricsFetcher } from '../pipeline/fetcher';
 import { createAmbientTimeline } from '../pipeline/parser';
 import { LyricsLocalStore } from '../pipeline/store';
@@ -26,6 +26,8 @@ export class MainIpcController {
   private fingerprintState: FingerprintState = { status: 'idle' };
   private fetchVersion = 0;
   private overlayMode = false;
+  private manualFullScreen = false;
+  private savedWindowBounds: Electron.Rectangle | null = null;
 
   constructor(
     getWindow: () => BrowserWindow | null,
@@ -60,6 +62,7 @@ export class MainIpcController {
         offset_ms: offsetMs,
         settings: this.store.getSettings(),
         demoEnabled: this.mediaSession.isDemoEnabled(),
+        isFullScreen: this.isWindowFullScreen(),
         fingerprintState: this.fingerprintState,
       };
     });
@@ -157,9 +160,61 @@ export class MainIpcController {
       this.getWindow()?.minimize();
     });
 
+    ipcMain.handle(IPC_CHANNELS.TOGGLE_FULLSCREEN, (): boolean => {
+      return this.toggleWindowFullScreen();
+    });
+
     ipcMain.handle(IPC_CHANNELS.CLOSE_WINDOW, () => {
       this.getWindow()?.close();
     });
+  }
+
+  bindWindowEvents(win: BrowserWindow): void {
+    win.on('enter-full-screen', () => {
+      this.manualFullScreen = true;
+      this.sendToRenderer(IPC_CHANNELS.FULLSCREEN_CHANGE, true);
+    });
+    win.on('leave-full-screen', () => {
+      this.manualFullScreen = false;
+      this.sendToRenderer(IPC_CHANNELS.FULLSCREEN_CHANGE, false);
+    });
+  }
+
+  private isWindowFullScreen(): boolean {
+    const win = this.getWindow();
+    if (!win) return false;
+    return win.isFullScreen() || this.manualFullScreen;
+  }
+
+  private toggleWindowFullScreen(): boolean {
+    const win = this.getWindow();
+    if (!win) return false;
+
+    const currentlyFull = this.isWindowFullScreen();
+    const next = !currentlyFull;
+
+    win.setFullScreen(next);
+
+    // Fallback for Windows transparent frameless windows where native setFullScreen can no-op
+    if (next && !win.isFullScreen()) {
+      this.savedWindowBounds = win.getBounds();
+      const display = screen.getDisplayMatching(this.savedWindowBounds);
+      win.setResizable(true);
+      win.setBounds(display.bounds);
+      this.manualFullScreen = true;
+    } else if (!next && this.manualFullScreen) {
+      this.manualFullScreen = false;
+      if (this.savedWindowBounds) {
+        win.setBounds(this.savedWindowBounds);
+        this.savedWindowBounds = null;
+      }
+    } else {
+      this.manualFullScreen = win.isFullScreen();
+    }
+
+    const finalState = this.isWindowFullScreen();
+    this.sendToRenderer(IPC_CHANNELS.FULLSCREEN_CHANGE, finalState);
+    return finalState;
   }
 
   registerGlobalShortcuts(): void {

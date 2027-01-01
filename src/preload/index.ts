@@ -35,6 +35,7 @@ const api: ElectronBridgeAPI = {
   demoPlayPause: () => ipcRenderer.invoke(IPC_CHANNELS.DEMO_PLAY_PAUSE),
   refreshLyrics: () => ipcRenderer.invoke(IPC_CHANNELS.REFRESH_LYRICS),
   minimizeWindow: () => ipcRenderer.invoke(IPC_CHANNELS.MINIMIZE_WINDOW),
+  toggleFullScreen: () => ipcRenderer.invoke(IPC_CHANNELS.TOGGLE_FULLSCREEN),
   closeWindow: () => ipcRenderer.invoke(IPC_CHANNELS.CLOSE_WINDOW),
   onMediaUpdate: (cb: (snapshot: MediaSessionSnapshot) => void) =>
     subscribe(IPC_CHANNELS.MEDIA_UPDATE, cb),
@@ -46,6 +47,8 @@ const api: ElectronBridgeAPI = {
     subscribe(IPC_CHANNELS.FINGERPRINT_STATUS, cb),
   onShortcutOffsetDelta: (cb: (deltaMs: number) => void) =>
     subscribe(IPC_CHANNELS.SHORTCUT_OFFSET_DELTA, cb),
+  onFullScreenChange: (cb: (isFullScreen: boolean) => void) =>
+    subscribe(IPC_CHANNELS.FULLSCREEN_CHANGE, cb),
 };
 
 contextBridge.exposeInMainWorld('lyricsBridge', api);

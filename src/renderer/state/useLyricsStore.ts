@@ -48,6 +48,7 @@ interface LyricsStoreState {
   offsetMs: number;
   themeId: string;
   overlayMode: boolean;
+  isFullScreen: boolean;
   demoEnabled: boolean;
   demoTrackIndex: number;
   settings: AppSettings;
@@ -66,6 +67,8 @@ interface LyricsStoreState {
   resetOffset(): Promise<void>;
   setTheme(themeId: string): Promise<void>;
   setOverlayMode(enabled: boolean): Promise<void>;
+  toggleFullScreen(): Promise<void>;
+  setFullScreenState(isFullScreen: boolean): void;
   toggleDemoMode(enabled: boolean, trackIndex?: number): Promise<void>;
   demoSeek(positionMs: number): Promise<void>;
   demoPlayPause(): Promise<void>;
@@ -101,6 +104,7 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
   offsetMs: 0,
   themeId: 'liquid-glass',
   overlayMode: false,
+  isFullScreen: false,
   demoEnabled: false,
   demoTrackIndex: 0,
   settings: DEFAULT_SETTINGS,
@@ -122,8 +126,9 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
       session: initial.session,
       timeline: initial.timeline,
       offsetMs: initial.offset_ms,
-      themeId: initial.settings.themeId,
+      themeId: initial.settings.themeId === 'retro-mv' ? 'liquid-glass' : initial.settings.themeId,
       overlayMode: initial.settings.overlayMode,
+      isFullScreen: initial.isFullScreen,
       demoEnabled: initial.demoEnabled,
       settings: initial.settings,
       fingerprintState: initial.fingerprintState,
@@ -226,6 +231,25 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     const result = (await window.lyricsBridge?.setOverlayMode(enabled)) ?? enabled;
     set({ overlayMode: result });
     get().tickFrame(performance.now());
+  },
+
+  async toggleFullScreen() {
+    if (window.lyricsBridge) {
+      const next = await window.lyricsBridge.toggleFullScreen();
+      set({ isFullScreen: next });
+      return;
+    }
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen().catch(() => {});
+      set({ isFullScreen: Boolean(document.fullscreenElement) });
+    } else {
+      await document.exitFullscreen().catch(() => {});
+      set({ isFullScreen: false });
+    }
+  },
+
+  setFullScreenState(isFullScreen) {
+    set({ isFullScreen });
   },
 
   async toggleDemoMode(enabled, trackIndex) {

@@ -151,6 +151,8 @@ export const IPC_CHANNELS = {
   DEMO_PLAY_PAUSE: 'demo:play-pause',
   REFRESH_LYRICS: 'lyrics:refresh',
   MINIMIZE_WINDOW: 'window:minimize',
+  TOGGLE_FULLSCREEN: 'window:toggle-fullscreen',
+  FULLSCREEN_CHANGE: 'window:fullscreen-change',
   CLOSE_WINDOW: 'window:close',
   SHORTCUT_OFFSET_DELTA: 'shortcut:offset-delta',
 } as const;
@@ -161,6 +163,7 @@ export interface InitialAppState {
   offset_ms: number;
   settings: AppSettings;
   demoEnabled: boolean;
+  isFullScreen: boolean;
   fingerprintState: FingerprintState;
 }
 
@@ -177,12 +180,14 @@ export interface ElectronBridgeAPI {
   demoPlayPause(): Promise<void>;
   refreshLyrics(): Promise<void>;
   minimizeWindow(): Promise<void>;
+  toggleFullScreen(): Promise<boolean>;
   closeWindow(): Promise<void>;
   onMediaUpdate(cb: (snapshot: MediaSessionSnapshot) => void): () => void;
   onLyricsUpdate(cb: (timeline: LyricsTimeline) => void): () => void;
   onOffsetUpdate(cb: (payload: OffsetUpdatePayload) => void): () => void;
   onFingerprintStatus(cb: (state: FingerprintState) => void): () => void;
   onShortcutOffsetDelta(cb: (deltaMs: number) => void): () => void;
+  onFullScreenChange(cb: (isFullScreen: boolean) => void): () => void;
 }
 
 /**
