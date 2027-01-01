@@ -93,6 +93,24 @@ describe('YouTube & Media Session Title Cleaner', () => {
     expect(unknownDurKey).toBe('kolor::時差');
   });
 
+  it('rejects unrelated cross-artist synced matches during title-only fallback', () => {
+    const query: LyricsQuery = {
+      track_id: buildTrackId('C AllStar', 'In Memory Of You'),
+      title: 'In Memory Of You',
+      artist: 'C AllStar',
+      album: '',
+      duration_ms: 215_000,
+    };
+    const wrongEnglishSong: LrclibRecord = {
+      id: 14442895,
+      trackName: 'In the Memory of You',
+      artistName: 'Omar The Seraph',
+      duration: 204,
+      syncedLyrics: "[00:01.01]I can't find any consolation",
+    };
+    expect(scoreCandidate(wrongEnglishSong, query)).toBeLessThan(20);
+  });
+
   it('rejects unrelated false-positive fingerprint matches during MV calibration', () => {
     const active = {
       title: '時差',

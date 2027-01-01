@@ -53,17 +53,29 @@ export function scoreCandidate(candidate: LrclibRecord, query: LyricsQuery): num
     score += 25;
   }
 
+  let artistMatched = false;
   if (qArtist && cArtist) {
     if (cArtist === qArtist) {
       score += 40;
+      artistMatched = true;
     } else if (cArtist.includes(qArtist) || qArtist.includes(cArtist)) {
       score += 20;
+      artistMatched = true;
     }
   }
 
   // YouTube titles frequently bundle "Artist Song" without a hyphen (e.g. "KOLOR 大吟釀")
-  if (cArtist && cTitle && qTitle.includes(cArtist) && qTitle.includes(cTitle)) {
+  const titleBundlesArtistAndSong =
+    Boolean(cArtist && cTitle && qTitle.includes(cArtist) && qTitle.includes(cTitle));
+  if (titleBundlesArtistAndSong) {
     score += 45;
+    artistMatched = true;
+  }
+
+  // Reject completely unrelated artists during title-only fallback (e.g. "C AllStar - In Memory Of You"
+  // must NEVER match "Omar The Seraph - In the Memory of You" just because it has syncedLyrics).
+  if (qArtist && cArtist && !artistMatched) {
+    return -100;
   }
 
   // Prefer studio version over live/remix/cover unless the query explicitly mentions it
