@@ -62,8 +62,7 @@
 
 ### 4. Windows WASAPI 音訊指紋 MV 自動校準規則（[fingerprint/index.ts](src/main/fingerprint/index.ts)、[ipc.ts](src/main/ipc.ts)）
 - **音源擷取**：優先使用靜默 Windows WASAPI 系統音訊 Loopback（戴耳機亦可辨識），無法取得時退回麥克風；取樣長度 `4–6` 秒。
-- **零網路延遲誤差公式**：記錄錄音結束瞬間的影片位置 `sampleEndMediaPosMs`，計算：
-  $$\text{offset\_ms} = \text{studioSampleEndMs} - \text{mediaSampleEndMs}$$
+- **零網路延遲誤差公式**：記錄錄音結束瞬間的影片位置 `sampleEndMediaPosMs`，計算：`offset_ms = studioSampleEndMs - mediaSampleEndMs`
 - **自動觸發條件**：
   1. 已開啟「MV 自動校準偏移」且已設定 ACRCloud / AudD 金鑰。
   2. SponsorBlock 未命中區段，且該曲目版本尚無已記憶的偏移值。
