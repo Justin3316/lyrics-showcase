@@ -171,8 +171,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             </div>
             <div>
               <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">1</kbd>{' '}
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">2</kbd>{' '}
-              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">3</kbd> ：快速切換 Gallery Serif / Swiss Kinetic / Translucent Monolith
+              <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">2</kbd> ：快速切換 Gallery Serif / Swiss Kinetic
             </div>
             <div>
               <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-mono">V</kbd> ：切換直書排版（`writing-mode: vertical-rl`，適用於 Gallery Serif 中日文歌詞）

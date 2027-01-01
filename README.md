@@ -15,11 +15,10 @@
 - **60fps 本機平滑計時與各版本獨立偏移記憶**
   - 前端透過 `requestAnimationFrame` + 單調時鐘平滑內插，跳轉（Seek）或暫停時即時重新校準。
   - 偏移記憶採用 `track_id@<曲長2秒分桶>s`，同首歌的 **MV 版、Topic 原曲版、Live 版**各自獨立保存 `offset_ms`（上限 `±3 分鐘`），同時共用同一份歌詞快取。
-- **3 款 COTODAMA 畫廊級動態字體主題（僅消費 `LyricsFrame`，Zero UI Chrome）**
+- **2 款 COTODAMA 畫廊級動態字體主題（僅消費 `LyricsFrame`，Zero UI Chrome）**
   - 主畫面預設無任何按鈕與邊框，滑鼠移動時才平滑浮現極簡霧黑控制列；四角顯示 `10px` 大寫 `JetBrains Mono` 極微資訊並覆蓋 `opacity: 0.035` SVG 紙感顆粒紋理。
   1. **Gallery Serif (COTODAMA Calm / Ballad)**：深曜石底色（`#0A0A0C`）搭配最高 12% 透明度的封面柔和光暈、`Cormorant Garamond` + `Noto Serif TC` 細體襯線字、柔焦動態呼吸縮放，並支援中日文**直書排版（`vertical-rl`）**切換。
   2. **Swiss Kinetic Poster (COTODAMA Upbeat / Editorial)**：暖白畫廊紙本（`#F4F3EF`）、墨黑粗體無襯線字（`#111111`）與 `1px` 建築感細框線，逐詞遮罩彈入並隨樂句自動切換三種不對稱版面編排。
-  3. **Translucent Monolith (Frosted Acrylic Speaker)**：極簡霧面壓克力毛玻璃（`backdrop-blur-3xl`）搭配 `1px` 微光內邊緣與底部 `1px` 水平進度細線，專為桌面透明置頂（Overlay）打造。
 - **開箱即用 Demo 模式**：未偵測到播放中音源時自動載入內建 ELRC / 中文 LRC 示範曲目，立即體驗三款主題與所有互動功能。
 
 ---
@@ -121,7 +120,7 @@ npm test           # 執行單元測試（20 項）
 | `Shift + [` / `]` | 大步進調整目前曲目版本歌詞偏移 `-1s` / `+1s` |
 | `Ctrl+Shift+[` / `]` | 全域微調歌詞偏移（Overlay 置頂無焦點時亦有效） |
 | `\` | 重設目前曲目版本偏移為 `0ms` |
-| `1` / `2` / `3` | 切換 Gallery Serif / Swiss Kinetic / Translucent Monolith 主題 |
+| `1` / `2` | 切換 Gallery Serif / Swiss Kinetic 主題 |
 | `V` | 切換中日文直書排版（`writing-mode: vertical-rl`，適用於 Gallery Serif） |
 | `F` / `F11` | 切換全螢幕模式（按 `Esc` 退出） |
 | `O` | 切換透明視窗置頂模式（Overlay） |
@@ -150,7 +149,7 @@ npm test           # 執行單元測試（20 項）
 │       ├── engine/          # 60fps 平滑時間軸引擎、封面取色器、WASAPI Loopback / 麥克風音訊擷取
 │       ├── state/           # Zustand store（含自動校準重試迴圈）
 │       ├── components/      # 滑鼠移動浮現控制列與設定面板
-│       └── themes/          # 解耦 COTODAMA 主題元件 (GallerySerif, SwissKineticPoster, TranslucentMonolith)
+│       └── themes/          # 解耦 COTODAMA 主題元件 (GallerySerif, SwissKineticPoster)
 ├── tests/                   # Vitest 單元測試（20 項）
 └── SPEC.md                  # v1 MVP 完整規格文件
 ```

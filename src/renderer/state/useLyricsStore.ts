@@ -130,7 +130,7 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     const initial = await bridge.getInitialState();
     interpolator.syncFromSnapshot(initial.session, performance.now());
 
-    const validThemeIds = new Set(['gallery-serif', 'swiss-kinetic', 'translucent-monolith']);
+    const validThemeIds = new Set(['gallery-serif', 'swiss-kinetic']);
     const initialThemeId = validThemeIds.has(initial.settings.themeId)
       ? initial.settings.themeId
       : 'gallery-serif';

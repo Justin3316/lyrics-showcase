@@ -1,7 +1,6 @@
 import type { ThemeManifest } from '../../shared/types';
 import { GallerySerifTheme } from './GallerySerifTheme';
 import { SwissKineticPosterTheme } from './SwissKineticPosterTheme';
-import { TranslucentMonolithTheme } from './TranslucentMonolithTheme';
 
 /**
  * COTODAMA Lyric Speaker — Gallery-Grade Kinetic Typography Theme Registry.
@@ -23,14 +22,6 @@ export const THEME_REGISTRY: ThemeManifest[] = [
     previewGradient: 'linear-gradient(135deg, #F4F3EF, #D4D4D8)',
     supportsOverlay: true,
     component: SwissKineticPosterTheme,
-  },
-  {
-    id: 'translucent-monolith',
-    name: 'Translucent Monolith',
-    subtitle: 'Frosted Acrylic · 霧面壓克力透明置頂碑體',
-    previewGradient: 'linear-gradient(135deg, #18181B, #52525B)',
-    supportsOverlay: true,
-    component: TranslucentMonolithTheme,
   },
 ];
 
