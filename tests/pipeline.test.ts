@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { computeCalibratedOffsetMs } from '../src/main/fingerprint';
+import {
+  computeCalibratedOffsetMs,
+  isTrackMatchCompatible,
+} from '../src/main/fingerprint';
 import { cleanTrackMetadata, isLikelyMusicVideo } from '../src/main/media-session/titleCleaner';
 import {
   buildFallbackSearchQueries,
@@ -67,6 +70,18 @@ describe('YouTube & Media Session Title Cleaner', () => {
     expect(computeCalibratedOffsetMs(15_500, 40_000)).toBe(-24_500);
     // MV starts 2s early compared to studio track
     expect(computeCalibratedOffsetMs(18_000, 16_000)).toBe(2_000);
+  });
+
+  it('rejects unrelated false-positive fingerprint matches during MV calibration', () => {
+    const active = {
+      title: '時差',
+      artist: 'KOLOR',
+      raw_title: '時差 MV by KOLOR feat. Evelyn Choi',
+    };
+    expect(isTrackMatchCompatible({ title: '時差', artist: 'Kolor' }, active)).toBe(true);
+    expect(isTrackMatchCompatible({ title: 'Random Stock SFX', artist: 'Noise Library' }, active)).toBe(
+      false,
+    );
   });
 });
 

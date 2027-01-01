@@ -318,36 +318,70 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     }
   },
 
-  async triggerAutoCalibrateOffset(reason?: string) {
+  async triggerAutoCalibrateOffset(reason?: string, maxAttempts = 6) {
     const bridge = window.lyricsBridge;
     if (!bridge) return;
     const currentStatus = get().fingerprintState.status;
     if (currentStatus === 'listening' || currentStatus === 'identifying') return;
 
+    const targetTrackId = get().session.track?.track_id;
+    if (!targetTrackId) return;
+
     const durationMs = get().settings.fingerprint.captureDurationMs || 5000;
-    set({
-      fingerprintState: {
-        status: 'listening',
-        message: reason || `正在擷取系統音訊以自動校準 MV 偏移 (${Math.round(durationMs / 1000)}s)…`,
-      },
-    });
-    try {
-      const clip = await captureAudioClip(durationMs);
-      // Sample the exact interpolated media position at the millisecond recording stopped
-      const sampleEndMediaPosMs = interpolator.getPositionMs(clip.capturedAtPerfMs);
-      const result = await bridge.calibrateOffsetWithAudio(
-        clip.base64,
-        clip.mimeType,
-        sampleEndMediaPosMs,
-      );
-      set({ fingerprintState: result });
-    } catch (err) {
+    const retryDelayMs = 8000;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      // Abort if user switched tracks or paused playback
+      const currentState = get();
+      if (
+        currentState.session.track?.track_id !== targetTrackId ||
+        !currentState.session.is_playing
+      ) {
+        return;
+      }
+
       set({
         fingerprintState: {
-          status: 'error',
-          message: err instanceof Error ? err.message : '自動校準音訊擷取失敗',
+          status: 'listening',
+          message:
+            attempt === 1
+              ? reason || `正在擷取系統音訊以自動校準 MV 偏移 (${Math.round(durationMs / 1000)}s)…`
+              : `正在等待音樂段落並重試校準 (${attempt}/${maxAttempts})…`,
         },
       });
+
+      try {
+        const clip = await captureAudioClip(durationMs);
+        // Abort if track changed while recording
+        if (get().session.track?.track_id !== targetTrackId) {
+          return;
+        }
+        // Sample the exact interpolated media position at the millisecond recording stopped
+        const sampleEndMediaPosMs = interpolator.getPositionMs(clip.capturedAtPerfMs);
+        const result = await bridge.calibrateOffsetWithAudio(
+          clip.base64,
+          clip.mimeType,
+          sampleEndMediaPosMs,
+        );
+        set({ fingerprintState: result });
+
+        if (result.status === 'matched' || result.status === 'error') {
+          return;
+        }
+
+        // Wait before retrying when ACRCloud hasn't heard real music yet (e.g. MV intro dialogue)
+        if (attempt < maxAttempts) {
+          await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));
+        }
+      } catch (err) {
+        set({
+          fingerprintState: {
+            status: 'error',
+            message: err instanceof Error ? err.message : '自動校準音訊擷取失敗',
+          },
+        });
+        return;
+      }
     }
   },
 

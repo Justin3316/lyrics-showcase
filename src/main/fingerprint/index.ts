@@ -12,6 +12,44 @@ export interface FingerprintMatch {
   position_ms: number;
   /** Exact studio position at the end of the recorded audio sample (ms), latency-invariant. */
   sample_position_ms: number;
+  /** Recognition confidence score (0-100) when provided by the backend (e.g. ACRCloud). */
+  score?: number;
+}
+
+/**
+ * Checks whether a fingerprinted track plausibly refers to the same song as the active SMTC track.
+ * Prevents applying bogus `offset_ms` values when an MV intro/dialogue triggers a false-positive match.
+ */
+export function isTrackMatchCompatible(
+  matched: Pick<TrackInfo, 'title' | 'artist'>,
+  active: Pick<TrackInfo, 'title' | 'artist' | 'raw_title'>,
+): boolean {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFKC')
+      .replace(/[^\p{L}\p{N}]+/gu, '')
+      .trim();
+
+  const mTitle = norm(matched.title);
+  const mArtist = norm(matched.artist);
+  const aTitle = norm(active.title);
+  const aRaw = norm(active.raw_title);
+  const aArtist = norm(active.artist);
+
+  if (!mTitle) return false;
+
+  const titleOk =
+    (aTitle.length > 0 && (aTitle === mTitle || aTitle.includes(mTitle) || mTitle.includes(aTitle))) ||
+    (aRaw.length > 0 && aRaw.includes(mTitle));
+
+  const artistOk =
+    (mArtist.length > 0 &&
+      aArtist.length > 0 &&
+      (aArtist === mArtist || aArtist.includes(mArtist) || mArtist.includes(aArtist))) ||
+    (mArtist.length > 0 && aRaw.length > 0 && aRaw.includes(mArtist));
+
+  return titleOk || artistOk;
 }
 
 /**
@@ -182,6 +220,7 @@ export class AcrCloudFingerprintProvider implements FingerprintProvider {
       metadata?: {
         music?: Array<{
           title?: string;
+          score?: number;
           artists?: Array<{ name?: string }>;
           album?: { name?: string };
           duration_ms?: number;
@@ -190,8 +229,23 @@ export class AcrCloudFingerprintProvider implements FingerprintProvider {
       };
     };
 
-    const match = payload.metadata?.music?.[0];
+    // ACRCloud status code 0 = Success, 1001 = No result
+    if (payload.status?.code !== undefined && payload.status.code !== 0) {
+      return null;
+    }
+
+    const candidates = payload.metadata?.music;
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      return null;
+    }
+
+    const match = [...candidates].sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
     if (!match?.title) {
+      return null;
+    }
+
+    // Reject weak/low-confidence false positives (typical on MV dialogue or ambient SFX)
+    if (typeof match.score === 'number' && match.score < 60) {
       return null;
     }
 
@@ -217,6 +271,7 @@ export class AcrCloudFingerprintProvider implements FingerprintProvider {
       },
       sample_position_ms: samplePositionMs,
       position_ms: samplePositionMs + networkLatencyMs,
+      score: match.score,
     };
   }
 }

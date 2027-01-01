@@ -12,7 +12,11 @@ import {
   type LyricsTimeline,
   type MediaSessionSnapshot,
 } from '../shared/types';
-import { computeCalibratedOffsetMs, FingerprintService } from './fingerprint';
+import {
+  computeCalibratedOffsetMs,
+  FingerprintService,
+  isTrackMatchCompatible,
+} from './fingerprint';
 import { MediaSessionManager } from './media-session';
 import { isLikelyMusicVideo } from './media-session/titleCleaner';
 
@@ -164,7 +168,36 @@ export class MainIpcController {
           if (!match) {
             this.setFingerprintState({
               status: 'not_found',
-              message: '無法比對目前音訊片段（若正在播片頭劇情，請等音樂開始後再試一次）',
+              message: '目前片段未辨識到音樂（可能仍在片頭劇情中，將稍後自動重試）',
+            });
+            return this.fingerprintState;
+          }
+
+          // Reject false-positive matches from non-music MV intros/dialogue
+          if (!isTrackMatchCompatible(match.track, activeTrack)) {
+            this.setFingerprintState({
+              status: 'not_found',
+              message: `略過不符的辨識結果（${match.track.artist} - ${match.track.title}），等待主歌段落重試`,
+            });
+            return this.fingerprintState;
+          }
+
+          // Sanity-check timestamp & resulting offset before writing to store
+          const maxReasonableOffsetMs = 120_000;
+          const calibratedOffset = computeCalibratedOffsetMs(
+            match.sample_position_ms,
+            sampleEndMediaPosMs,
+          );
+          if (
+            !Number.isFinite(match.sample_position_ms) ||
+            !Number.isFinite(sampleEndMediaPosMs) ||
+            match.sample_position_ms < 0 ||
+            sampleEndMediaPosMs < 0 ||
+            Math.abs(calibratedOffset) > maxReasonableOffsetMs
+          ) {
+            this.setFingerprintState({
+              status: 'not_found',
+              message: `計算出的偏移異常 (${Math.round(calibratedOffset / 1000)}s)，已略過以免誤調`,
             });
             return this.fingerprintState;
           }
@@ -186,10 +219,6 @@ export class MainIpcController {
             }
           }
 
-          const calibratedOffset = computeCalibratedOffsetMs(
-            match.sample_position_ms,
-            sampleEndMediaPosMs,
-          );
           const savedOffset = this.store.setOffset(activeTrack.track_id, calibratedOffset);
 
           this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
