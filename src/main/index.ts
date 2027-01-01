@@ -45,6 +45,8 @@ function createMainWindow(store: LyricsLocalStore): BrowserWindow {
   return win;
 }
 
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 app.whenReady().then(() => {
   // Enable silent Windows WASAPI system audio loopback for Audio Fingerprinting & MV Auto-Calibration
   session.defaultSession.setDisplayMediaRequestHandler(

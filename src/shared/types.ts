@@ -66,6 +66,24 @@ export interface LyricsTimeline {
   fetched_at: number;
 }
 
+export interface AudioReactiveMetrics {
+  /** Normalized [0.0, 1.0] smoothed low-frequency (20–180 Hz) bass energy. */
+  bass: number;
+  /** Normalized [0.0, 1.0] smoothed broadband perceptual energy. */
+  energy: number;
+  /** True during sustained high-energy sections (e.g. chorus / drop) via adaptive hysteresis. */
+  isHighEnergy: boolean;
+  /** Normalized [0.0, 1.0] transient onset pulse on kick/bass hits. */
+  beatPulse: number;
+}
+
+export const ZERO_AUDIO_METRICS: AudioReactiveMetrics = {
+  bass: 0,
+  energy: 0,
+  isHighEnergy: false,
+  beatPulse: 0,
+};
+
 export interface LyricsFrame {
   track: TrackInfo | null;
   current_time_ms: number;
@@ -84,6 +102,10 @@ export interface LyricsFrame {
   vertical_writing?: boolean;
   in_non_music_segment?: boolean;
   lyrics_source: string;
+  bass: number;
+  energy: number;
+  isHighEnergy: boolean;
+  beatPulse: number;
 }
 
 export interface ThemeComponentProps {

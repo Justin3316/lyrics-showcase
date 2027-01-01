@@ -6,10 +6,20 @@ export interface CapturedAudioClip {
   capturedAtPerfMs: number;
 }
 
-async function acquireAudioStream(): Promise<{
+export interface SharedAudioStreamHandle {
   stream: MediaStream;
   sourceType: 'loopback' | 'microphone';
-}> {
+}
+
+let cachedStreamHandle: SharedAudioStreamHandle | null = null;
+let inFlightAcquire: Promise<SharedAudioStreamHandle> | null = null;
+
+function isStreamLive(handle: SharedAudioStreamHandle | null): handle is SharedAudioStreamHandle {
+  if (!handle) return false;
+  return handle.stream.active && handle.stream.getAudioTracks().some((t) => t.readyState === 'live');
+}
+
+async function acquireAudioStream(): Promise<SharedAudioStreamHandle> {
   // 1. Prefer silent Windows WASAPI System Audio Loopback (works with headphones!)
   if (navigator.mediaDevices?.getDisplayMedia) {
     try {
@@ -49,11 +59,60 @@ async function acquireAudioStream(): Promise<{
 }
 
 /**
+ * Returns a shared live audio stream (preferring Windows WASAPI system audio loopback)
+ * so both the continuous 60fps Web Audio AnalyserNode and on-demand fingerprinting
+ * reuse the same OS capture session without tearing each other down.
+ */
+export async function getSharedAudioStream(): Promise<SharedAudioStreamHandle> {
+  if (isStreamLive(cachedStreamHandle)) {
+    return cachedStreamHandle;
+  }
+  if (inFlightAcquire) {
+    return inFlightAcquire;
+  }
+
+  inFlightAcquire = acquireAudioStream()
+    .then((handle) => {
+      cachedStreamHandle = handle;
+      for (const track of handle.stream.getAudioTracks()) {
+        track.addEventListener(
+          'ended',
+          () => {
+            if (cachedStreamHandle?.stream === handle.stream) {
+              cachedStreamHandle = null;
+            }
+          },
+          { once: true },
+        );
+      }
+      return handle;
+    })
+    .finally(() => {
+      inFlightAcquire = null;
+    });
+
+  return inFlightAcquire;
+}
+
+/**
+ * Releases the shared live audio stream and stops all underlying tracks.
+ */
+export function releaseSharedAudioStream(): void {
+  if (!cachedStreamHandle) return;
+  for (const track of cachedStreamHandle.stream.getTracks()) {
+    track.stop();
+  }
+  cachedStreamHandle = null;
+}
+
+/**
  * Captures a 4-6 second audio clip (preferring Windows WASAPI system audio loopback)
  * for Audio Fingerprinting track identification & MV offset auto-calibration.
+ * Uses a cloned stream so stopping the recorder never kills the shared 60fps analyzer stream.
  */
 export async function captureAudioClip(durationMs = 5000): Promise<CapturedAudioClip> {
-  const { stream, sourceType } = await acquireAudioStream();
+  const { stream, sourceType } = await getSharedAudioStream();
+  const recordingStream = stream.clone();
 
   const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
     ? 'audio/webm;codecs=opus'
@@ -61,11 +120,11 @@ export async function captureAudioClip(durationMs = 5000): Promise<CapturedAudio
 
   return new Promise<CapturedAudioClip>((resolve, reject) => {
     const chunks: Blob[] = [];
-    const recorder = new MediaRecorder(stream, { mimeType: preferredMime });
+    const recorder = new MediaRecorder(recordingStream, { mimeType: preferredMime });
     let capturedAtPerfMs = performance.now();
 
     const cleanup = () => {
-      for (const track of stream.getTracks()) {
+      for (const track of recordingStream.getTracks()) {
         track.stop();
       }
     };

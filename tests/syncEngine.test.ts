@@ -152,4 +152,38 @@ describe('60fps Local Sync Engine', () => {
     expect(frameAfterDialogue.current_line?.text).toBe('Chorus after dialogue');
     expect(frameAfterDialogue.in_non_music_segment).toBe(false);
   });
+
+  it('defaults audio reactive fields to zero/false and forwards custom audioMetrics', () => {
+    const defaultFrame = computeLyricsFrame({
+      track: SAMPLE_TRACK,
+      timeline: null,
+      currentTimeMs: 1000,
+      offsetMs: 0,
+      isPlaying: false,
+      overlayMode: false,
+    });
+    expect(defaultFrame.bass).toBe(0);
+    expect(defaultFrame.energy).toBe(0);
+    expect(defaultFrame.isHighEnergy).toBe(false);
+    expect(defaultFrame.beatPulse).toBe(0);
+
+    const reactiveFrame = computeLyricsFrame({
+      track: SAMPLE_TRACK,
+      timeline: null,
+      currentTimeMs: 1000,
+      offsetMs: 0,
+      isPlaying: true,
+      overlayMode: false,
+      audioMetrics: {
+        bass: 0.72,
+        energy: 0.84,
+        isHighEnergy: true,
+        beatPulse: 0.91,
+      },
+    });
+    expect(reactiveFrame.bass).toBe(0.72);
+    expect(reactiveFrame.energy).toBe(0.84);
+    expect(reactiveFrame.isHighEnergy).toBe(true);
+    expect(reactiveFrame.beatPulse).toBe(0.91);
+  });
 });

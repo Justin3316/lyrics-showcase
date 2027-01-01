@@ -1,11 +1,13 @@
 import { mapPlaybackTimeThroughSegments } from '../../pipeline/sponsorblock';
-import type {
-  DisplayMode,
-  LyricLine,
-  LyricsFrame,
-  LyricsTimeline,
-  MediaSessionSnapshot,
-  TrackInfo,
+import {
+  ZERO_AUDIO_METRICS,
+  type AudioReactiveMetrics,
+  type DisplayMode,
+  type LyricLine,
+  type LyricsFrame,
+  type LyricsTimeline,
+  type MediaSessionSnapshot,
+  type TrackInfo,
 } from '../../shared/types';
 
 const SEEK_DRIFT_THRESHOLD_MS = 450;
@@ -111,6 +113,7 @@ export function computeLyricsFrame(params: {
   overlayMode: boolean;
   verticalWriting?: boolean;
   contextWindow?: number;
+  audioMetrics?: AudioReactiveMetrics;
 }): LyricsFrame {
   const {
     track,
@@ -121,6 +124,7 @@ export function computeLyricsFrame(params: {
     overlayMode,
     verticalWriting = false,
     contextWindow = 4,
+    audioMetrics = ZERO_AUDIO_METRICS,
   } = params;
 
   const mode: DisplayMode = timeline?.mode ?? 'ambient';
@@ -146,6 +150,10 @@ export function computeLyricsFrame(params: {
       vertical_writing: verticalWriting,
       in_non_music_segment: false,
       lyrics_source: lyricsSource,
+      bass: audioMetrics.bass,
+      energy: audioMetrics.energy,
+      isHighEnergy: audioMetrics.isHighEnergy,
+      beatPulse: audioMetrics.beatPulse,
     };
   }
 
@@ -189,5 +197,9 @@ export function computeLyricsFrame(params: {
     vertical_writing: verticalWriting,
     in_non_music_segment: inNonMusicSegment,
     lyrics_source: lyricsSource,
+    bass: audioMetrics.bass,
+    energy: audioMetrics.energy,
+    isHighEnergy: audioMetrics.isHighEnergy,
+    beatPulse: audioMetrics.beatPulse,
   };
 }

@@ -11,10 +11,12 @@ import {
   type TrackPalette,
 } from '../../shared/types';
 import { captureAudioClip } from '../engine/audioCapture';
+import { WebAudioReactiveEngine } from '../engine/audioReactiveEngine';
 import { extractPaletteFromCover, fallbackPaletteForTrack } from '../engine/colorExtractor';
 import { computeLyricsFrame, LocalClockInterpolator } from '../engine/syncEngine';
 
 const interpolator = new LocalClockInterpolator();
+const audioReactiveEngine = new WebAudioReactiveEngine();
 
 const EMPTY_SESSION: MediaSessionSnapshot = {
   track: null,
@@ -149,6 +151,7 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     if (initial.session.track) {
       void get().applyMediaSnapshot(initial.session);
     }
+    void audioReactiveEngine.start();
     get().tickFrame(performance.now());
   },
 
@@ -204,6 +207,11 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     const state = get();
     const currentTimeMs = interpolator.getPositionMs(nowPerfMs);
     const enrichedTrack = enrichTrackWithPalette(state.session, state.paletteCache);
+    const audioMetrics = audioReactiveEngine.sample(nowPerfMs, {
+      isPlaying: state.session.is_playing,
+      demoEnabled: state.demoEnabled,
+      currentTimeMs,
+    });
 
     const nextFrame = computeLyricsFrame({
       track: enrichedTrack,
@@ -213,6 +221,7 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
       isPlaying: state.session.is_playing,
       overlayMode: state.overlayMode,
       verticalWriting: state.verticalWriting,
+      audioMetrics,
     });
 
     set({ frame: nextFrame });
