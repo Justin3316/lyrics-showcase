@@ -23,22 +23,66 @@ const DEFAULT_SETTINGS: AppSettings = {
 const MAX_CACHE_ENTRIES = 500;
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 
+function writeJsonAtomic(filePath: string, payload: unknown): void {
+  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
+  try {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const tempPath = `${filePath}.tmp`;
+    fs.writeFileSync(tempPath, serialized, 'utf-8');
+    fs.renameSync(tempPath, filePath);
+  } catch (err) {
+    // Fallback direct write on Windows if rename collides
+    try {
+      fs.writeFileSync(filePath, serialized, 'utf-8');
+    } catch (fallbackErr) {
+      console.error('[LyricsLocalStore] Failed to persist JSON:', filePath, err, fallbackErr);
+    }
+  }
+}
+
 /**
  * Lightweight, zero-native-dependency JSON persistence layer for:
- * 1. Synced / plain lyrics cache keyed by track_id
- * 2. Per-track offset_ms memory
- * 3. User theme / overlay / fingerprinting preferences
+ * 1. Synced / plain lyrics cache keyed by track_id (local only)
+ * 2. Per-version offset_ms memory (synced safely with optional repo-tracked `data/offsets.json`)
+ * 3. User theme / overlay / fingerprinting preferences & API keys (strictly local only)
  */
 export class LyricsLocalStore {
   private readonly filePath: string;
+  private readonly sharedOffsetsPath?: string;
   private data: StoreSchema;
 
-  constructor(filePath: string) {
+  constructor(filePath: string, sharedOffsetsPath?: string) {
     this.filePath = filePath;
+    this.sharedOffsetsPath = sharedOffsetsPath;
     this.data = this.load();
   }
 
+  private loadSharedOffsets(): Record<string, number> {
+    if (!this.sharedOffsetsPath) return {};
+    try {
+      if (fs.existsSync(this.sharedOffsetsPath)) {
+        const raw = fs.readFileSync(this.sharedOffsetsPath, 'utf-8');
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const clean: Record<string, number> = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === 'number' && Number.isFinite(v) && v !== 0) {
+            clean[k] = Math.round(v);
+          }
+        }
+        return clean;
+      }
+    } catch (err) {
+      console.warn('[LyricsLocalStore] Failed to load shared offsets:', err);
+    }
+    return {};
+  }
+
   private load(): StoreSchema {
+    const sharedOffsets = this.loadSharedOffsets();
+
     try {
       if (fs.existsSync(this.filePath)) {
         const raw = fs.readFileSync(this.filePath, 'utf-8');
@@ -46,7 +90,10 @@ export class LyricsLocalStore {
         return {
           version: parsed.version ?? 1,
           lyricsCache: parsed.lyricsCache ?? {},
-          offsets: parsed.offsets ?? {},
+          offsets: {
+            ...sharedOffsets,
+            ...(parsed.offsets ?? {}),
+          },
           settings: {
             ...DEFAULT_SETTINGS,
             ...(parsed.settings ?? {}),
@@ -64,28 +111,31 @@ export class LyricsLocalStore {
     return {
       version: 1,
       lyricsCache: {},
-      offsets: {},
+      offsets: sharedOffsets,
       settings: structuredClone(DEFAULT_SETTINGS),
     };
   }
 
   private save(): void {
-    try {
-      const dir = path.dirname(this.filePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      const tempPath = `${this.filePath}.tmp`;
-      fs.writeFileSync(tempPath, JSON.stringify(this.data, null, 2), 'utf-8');
-      fs.renameSync(tempPath, this.filePath);
-    } catch (err) {
-      // Fallback direct write on Windows if rename collides
-      try {
-        fs.writeFileSync(this.filePath, JSON.stringify(this.data, null, 2), 'utf-8');
-      } catch (fallbackErr) {
-        console.error('[LyricsLocalStore] Failed to persist store:', err, fallbackErr);
-      }
+    writeJsonAtomic(this.filePath, this.data);
+  }
+
+  /**
+   * Syncs ONLY the clean versioned `offsets` dictionary (never API keys or lyrics cache)
+   * to the repo-tracked `data/offsets.json` with deterministic sorted keys for clean git diffs.
+   */
+  private saveSharedOffsets(): void {
+    if (!this.sharedOffsetsPath || this.sharedOffsetsPath.includes('.asar')) {
+      return;
     }
+    const sorted: Record<string, number> = {};
+    const keys = Object.keys(this.data.offsets)
+      .filter((k) => k.includes('@') && this.data.offsets[k] !== 0)
+      .sort((a, b) => a.localeCompare(b));
+    for (const key of keys) {
+      sorted[key] = this.data.offsets[key];
+    }
+    writeJsonAtomic(this.sharedOffsetsPath, sorted);
   }
 
   getCachedLyrics(trackId: string): LyricsTimeline | null {
@@ -136,6 +186,7 @@ export class LyricsLocalStore {
       this.data.offsets[trackId] = clamped;
     }
     this.save();
+    this.saveSharedOffsets();
     return clamped;
   }
 

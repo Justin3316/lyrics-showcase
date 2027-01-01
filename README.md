@@ -74,10 +74,11 @@
   4. **`±1500ms` 死區門檻（Deadzone）**：若 **`|offset_ms| < 1500ms`**，視為已與錄音室原曲對齊，**維持 `0ms`** 不引入微延遲誤差。
   5. **片頭劇情自動重試（Auto-Retry）**：遇到未辨識、信心度過低或曲目不符時，不放棄該曲目，於播放中**每隔 8 秒自動重試（最多 6 次）**；切歌或暫停立即中止。
 
-### 5. 各版本獨立偏移記憶規則（[types.ts](src/shared/types.ts)、[store.ts](src/pipeline/store.ts)）
-- `buildOffsetKey()` 產生 `track_id@<曲長2秒分桶>s`（例如 MV 版 `kolor::時差@304s`、原曲版 `kolor::時差@278s`）。
+### 5. 各版本獨立偏移記憶與安全同步規則（[types.ts](src/shared/types.ts)、[store.ts](src/pipeline/store.ts)、[data/offsets.json](data/offsets.json)）
+- `buildOffsetKey()` 產生 `track_id@<曲長2秒分桶>s`（例如 MV 版 `kolor::時差@322s`、原曲版 `kolor::時差@278s`）。
 - 同首歌的不同版本**獨立記憶 `offset_ms`**、互不汙染，同時共用同一筆 `track_id` 歌詞快取（上限 500 筆、TTL 30 天）。
 - 偏移儲存範圍為 `±180,000ms`（`±3 分鐘`），調回 `0ms` 時自動清除該筆設定。
+- **與私密設定完全分離：** API 金鑰與歌詞快取僅保存在本機 `%APPDATA%\lyrics-showcase\lyrics-showcase-store.json`；每次手動或自動校準出新的版本偏移時，會自動將**純淨的 `offsets` 字典**同步寫入 repo 內的 [data/offsets.json](data/offsets.json)（不含任何金鑰），可安心直接 `git push` 分享或備份。
 
 ---
 

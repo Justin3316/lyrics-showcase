@@ -66,7 +66,8 @@ app.whenReady().then(() => {
   );
 
   const storePath = path.join(app.getPath('userData'), 'lyrics-showcase-store.json');
-  const store = new LyricsLocalStore(storePath);
+  const sharedOffsetsPath = path.join(app.getAppPath(), 'data', 'offsets.json');
+  const store = new LyricsLocalStore(storePath, sharedOffsetsPath);
 
   mediaSession = new MediaSessionManager();
   ipcController = new MainIpcController(() => mainWindow, mediaSession, store);

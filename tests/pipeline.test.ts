@@ -249,6 +249,45 @@ describe('Local Store & Parallel Racing Fetcher', () => {
     fs.rmSync(tmpFile, { force: true });
   });
 
+  it('loads seed offsets from shared data/offsets.json and auto-syncs without leaking secrets', () => {
+    const ts = Date.now();
+    const localFile = path.join(os.tmpdir(), `lyrics-local-${ts}.json`);
+    const sharedFile = path.join(os.tmpdir(), `lyrics-shared-offsets-${ts}.json`);
+
+    fs.writeFileSync(
+      sharedFile,
+      JSON.stringify({ 'kolor::時差@322s': -25599 }, null, 2),
+      'utf-8',
+    );
+
+    const store = new LyricsLocalStore(localFile, sharedFile);
+    expect(store.getOffset('kolor::時差@322s')).toBe(-25599);
+
+    // Save private API key locally + a new versioned offset
+    store.updateSettings({
+      fingerprint: {
+        provider: 'acrcloud',
+        acrHost: 'example.acrcloud.com',
+        acrAccessKey: 'SECRET_KEY',
+        acrAccessSecret: 'SECRET_VAL',
+        autoFallback: true,
+        captureDurationMs: 5000,
+      },
+    });
+    store.setOffset('supper moment::是你令我再次找到心跳@284s', -8100);
+
+    const syncedRaw = fs.readFileSync(sharedFile, 'utf-8');
+    expect(syncedRaw).not.toContain('SECRET_KEY');
+    expect(syncedRaw).not.toContain('SECRET_VAL');
+    expect(JSON.parse(syncedRaw)).toEqual({
+      'kolor::時差@322s': -25599,
+      'supper moment::是你令我再次找到心跳@284s': -8100,
+    });
+
+    fs.rmSync(localFile, { force: true });
+    fs.rmSync(sharedFile, { force: true });
+  });
+
   it('falls back to title-only search and selects studio KOLOR 大吟釀 over live version', async () => {
     const query: LyricsQuery = {
       track_id: buildTrackId('officialKOLORvids', 'KOLOR 大吟釀'),
