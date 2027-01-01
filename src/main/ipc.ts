@@ -420,13 +420,22 @@ export class MainIpcController {
     const track = snapshot.track;
     const version = ++this.fetchVersion;
 
-    // Run LRCLIB lyrics lookup and SponsorBlock music_offtopic resolution in parallel
-    const [timeline, nonMusicSegments] = await Promise.all([
-      this.fetcher.fetchForTrack(track, { bypassCache }),
-      lookupSponsorBlockForTrack(track).catch(() => []),
-    ]);
+    // 1. Fetch lyrics first so we know LRCLIB's studio reference duration
+    const timeline = await this.fetcher.fetchForTrack(track, { bypassCache });
 
     // Ignore stale results if user already skipped to another song
+    if (version !== this.fetchVersion) return;
+
+    // Push lyrics immediately so there is zero delay waiting for SponsorBlock
+    this.activeTimeline = timeline;
+    this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, timeline);
+
+    // 2. Only query SponsorBlock if the video duration diverges from studio (or duration is unknown)
+    const nonMusicSegments = await lookupSponsorBlockForTrack(
+      track,
+      timeline.reference_duration_ms,
+    ).catch(() => []);
+
     if (version !== this.fetchVersion) return;
 
     const enrichedTimeline: LyricsTimeline =
@@ -438,8 +447,10 @@ export class MainIpcController {
           }
         : timeline;
 
-    this.activeTimeline = enrichedTimeline;
-    this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, enrichedTimeline);
+    if (nonMusicSegments.length > 0) {
+      this.activeTimeline = enrichedTimeline;
+      this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, enrichedTimeline);
+    }
 
     // Auto-calibrate MV offset via Audio Fingerprinting when:
     // 1. SponsorBlock had no non-music segments for this video

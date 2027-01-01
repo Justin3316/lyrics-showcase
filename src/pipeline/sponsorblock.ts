@@ -113,14 +113,18 @@ export async function resolveYouTubeVideoId(
 interface SponsorBlockApiSegment {
   segment?: [number, number];
   category?: string;
+  videoDuration?: number;
 }
 
 /**
  * Fetches community-marked `music_offtopic` segments from SponsorBlock (free, zero API key).
+ * When `expectedDurationMs` is provided, rejects segments whose `videoDuration` does not match
+ * the currently playing track within ±5s (prevents applying an MV's intro skip to a Topic/audio track).
  */
 export async function fetchSponsorBlockSegments(
   videoId: string,
   signal?: AbortSignal,
+  expectedDurationMs?: number,
 ): Promise<NonMusicSegment[]> {
   if (!videoId) return [];
   try {
@@ -135,6 +139,16 @@ export async function fetchSponsorBlockSegments(
 
     const rawSegments: NonMusicSegment[] = [];
     for (const item of payload) {
+      if (
+        expectedDurationMs &&
+        expectedDurationMs > 0 &&
+        typeof item.videoDuration === 'number' &&
+        item.videoDuration > 0 &&
+        Math.abs(item.videoDuration * 1000 - expectedDurationMs) > 5000
+      ) {
+        // Mismatched video version (e.g. 402s MV vs 334s Topic audio) — ignore completely
+        return [];
+      }
       if (
         Array.isArray(item.segment) &&
         item.segment.length === 2 &&
@@ -155,13 +169,24 @@ export async function fetchSponsorBlockSegments(
 
 /**
  * End-to-end SponsorBlock lookup for a browser-played track.
- * Returns normalized NonMusicSegment[] (or empty array if unavailable/not a browser track).
+ * Skips studio-length tracks and validates SponsorBlock's `videoDuration` against `track.duration_ms`.
  */
 export async function lookupSponsorBlockForTrack(
   track: TrackInfo,
+  referenceDurationMs?: number,
   timeoutMs = 3500,
 ): Promise<NonMusicSegment[]> {
   if (!isBrowserMediaApp(track.app_name)) {
+    return [];
+  }
+
+  // If the playing video already matches the studio duration (±4s), it has no MV intro/outro to skip
+  if (
+    track.duration_ms > 0 &&
+    referenceDurationMs &&
+    referenceDurationMs > 0 &&
+    Math.abs(track.duration_ms - referenceDurationMs) <= 4000
+  ) {
     return [];
   }
 
@@ -174,7 +199,7 @@ export async function lookupSponsorBlockForTrack(
       controller.signal,
     );
     if (!videoId) return [];
-    return await fetchSponsorBlockSegments(videoId, controller.signal);
+    return await fetchSponsorBlockSegments(videoId, controller.signal, track.duration_ms);
   } finally {
     clearTimeout(timer);
   }
