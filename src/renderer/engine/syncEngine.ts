@@ -1,3 +1,4 @@
+import { mapPlaybackTimeThroughSegments } from '../../pipeline/sponsorblock';
 import type {
   DisplayMode,
   LyricLine,
@@ -143,11 +144,16 @@ export function computeLyricsFrame(params: {
       mode,
       overlay_mode: overlayMode,
       vertical_writing: verticalWriting,
+      in_non_music_segment: false,
       lyrics_source: lyricsSource,
     };
   }
 
-  const effectiveTimeMs = Math.max(0, currentTimeMs + offsetMs);
+  const { mappedTimeMs, inNonMusicSegment } = mapPlaybackTimeThroughSegments(
+    currentTimeMs,
+    timeline?.non_music_segments,
+  );
+  const effectiveTimeMs = Math.max(0, mappedTimeMs + offsetMs);
   const activeIndex = findActiveLineIndex(lines, effectiveTimeMs);
   const currentLine = activeIndex >= 0 ? lines[activeIndex] : null;
 
@@ -181,6 +187,7 @@ export function computeLyricsFrame(params: {
     mode,
     overlay_mode: overlayMode,
     vertical_writing: verticalWriting,
+    in_non_music_segment: inNonMusicSegment,
     lyrics_source: lyricsSource,
   };
 }

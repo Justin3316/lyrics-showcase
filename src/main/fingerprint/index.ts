@@ -8,7 +8,25 @@ import {
 
 export interface FingerprintMatch {
   track: TrackInfo;
+  /** Live estimated studio playback position at API response time (ms). */
   position_ms: number;
+  /** Exact studio position at the end of the recorded audio sample (ms), latency-invariant. */
+  sample_position_ms: number;
+}
+
+/**
+ * Computes the exact per-track offset_ms that aligns an MV / alternate video's playback clock
+ * to the studio LRCLIB lyrics timeline.
+ *
+ * Since `effectiveTimeMs = mediaPositionMs + offsetMs`, setting:
+ *   `offsetMs = studioSampleEndMs - mediaSampleEndMs`
+ * cancels out network round-trip latency completely.
+ */
+export function computeCalibratedOffsetMs(
+  studioSampleEndMs: number,
+  mediaSampleEndMs: number,
+): number {
+  return Math.round(studioSampleEndMs - mediaSampleEndMs);
 }
 
 export interface FingerprintProvider {
@@ -99,6 +117,7 @@ export class AuddFingerprintProvider implements FingerprintProvider {
         app_name: 'AudD Audio Recognition',
         palette: DEFAULT_PALETTE,
       },
+      sample_position_ms: parsedTimecodeMs,
       position_ms: parsedTimecodeMs + networkLatencyMs,
     };
   }
@@ -181,6 +200,8 @@ export class AcrCloudFingerprintProvider implements FingerprintProvider {
     const album = match.album?.name ?? '';
     const networkLatencyMs = Date.now() - startedAt;
 
+    const samplePositionMs = match.play_offset_ms ?? 0;
+
     return {
       track: {
         track_id: buildTrackId(artist, title),
@@ -194,7 +215,8 @@ export class AcrCloudFingerprintProvider implements FingerprintProvider {
         app_name: 'ACRCloud Recognition',
         palette: DEFAULT_PALETTE,
       },
-      position_ms: (match.play_offset_ms ?? 0) + networkLatencyMs,
+      sample_position_ms: samplePositionMs,
+      position_ms: samplePositionMs + networkLatencyMs,
     };
   }
 }
@@ -221,6 +243,10 @@ export class FingerprintService {
 
   updateConfig(config: FingerprintConfig): void {
     this.config = config;
+  }
+
+  isConfigured(): boolean {
+    return this.resolveProvider() !== null;
   }
 
   private resolveProvider(): FingerprintProvider | null {

@@ -120,7 +120,9 @@ export const CornerMicroMetadata: React.FC<CornerMicroMetadataProps> = ({
       {/* Bottom Corners: Playback Mode & Timestamp */}
       <div className="flex items-end justify-between gap-8">
         <div className={baseClass}>
-          {is_playing ? 'PLAYING' : 'PAUSED'} · {mode}
+          {frame.in_non_music_segment
+            ? 'NON-MUSIC · SPONSORBLOCK'
+            : `${is_playing ? 'PLAYING' : 'PAUSED'} · ${mode}`}
         </div>
         <div className={`${baseClass} text-right`}>{durationLabel}</div>
       </div>

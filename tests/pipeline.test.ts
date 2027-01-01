@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { cleanTrackMetadata } from '../src/main/media-session/titleCleaner';
+import { computeCalibratedOffsetMs } from '../src/main/fingerprint';
+import { cleanTrackMetadata, isLikelyMusicVideo } from '../src/main/media-session/titleCleaner';
 import {
   buildFallbackSearchQueries,
   LrclibSource,
@@ -48,6 +49,24 @@ describe('YouTube & Media Session Title Cleaner', () => {
     );
     expect(cleaned.artist).toBe('KOLOR');
     expect(cleaned.title).toBe('進退');
+    expect(isLikelyMusicVideo(cleaned.raw_title)).toBe(true);
+  });
+
+  it('extracts song & artist from "<Song> MV by <Artist> feat. ..." YouTube format', () => {
+    const cleaned = cleanTrackMetadata(
+      '時差 MV by KOLOR feat. Evelyn Choi',
+      'officialKOLORvids',
+    );
+    expect(cleaned.title).toBe('時差');
+    expect(cleaned.artist).toBe('KOLOR');
+    expect(isLikelyMusicVideo(cleaned.raw_title)).toBe(true);
+  });
+
+  it('computes latency-invariant calibrated offset_ms for MV intro delays', () => {
+    // MV has a 24.5s cinematic intro: at MV 00:40.00, studio audio is at 00:15.50
+    expect(computeCalibratedOffsetMs(15_500, 40_000)).toBe(-24_500);
+    // MV starts 2s early compared to studio track
+    expect(computeCalibratedOffsetMs(18_000, 16_000)).toBe(2_000);
   });
 });
 

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { parseLrc } from '../src/pipeline/parser';
 import {
+  mapPlaybackTimeThroughSegments,
+  normalizeNonMusicSegments,
+} from '../src/pipeline/sponsorblock';
+import {
   computeLyricsFrame,
   findActiveLineIndex,
   LocalClockInterpolator,
@@ -92,5 +96,60 @@ describe('60fps Local Sync Engine', () => {
     expect(shifted.active_line_index).toBe(1);
     expect(shifted.current_line?.text).toBe('Line two');
     expect(shifted.overlay_mode).toBe(true);
+  });
+
+  it('subtracts SponsorBlock music_offtopic intro and mid-MV dialogue intervals automatically', () => {
+    const segments = normalizeNonMusicSegments([
+      { start_ms: 0, end_ms: 20_000, category: 'music_offtopic' }, // 20s cinematic intro
+      { start_ms: 28_000, end_ms: 38_000, category: 'music_offtopic' }, // 10s mid-MV dialogue
+    ]);
+
+    // Inside intro: holds cleanly at 0ms
+    expect(mapPlaybackTimeThroughSegments(12_000, segments)).toEqual({
+      mappedTimeMs: 0,
+      inNonMusicSegment: true,
+    });
+
+    // At MV 24s (4s after 20s intro): mapped studio time is 4s
+    expect(mapPlaybackTimeThroughSegments(24_000, segments)).toEqual({
+      mappedTimeMs: 4_000,
+      inNonMusicSegment: false,
+    });
+
+    // Inside mid-MV dialogue (33s): holds cleanly at 8s
+    expect(mapPlaybackTimeThroughSegments(33_000, segments)).toEqual({
+      mappedTimeMs: 8_000,
+      inNonMusicSegment: true,
+    });
+
+    // At MV 42s (after both 20s intro + 10s dialogue = 30s skipped): mapped studio time is 12s
+    expect(mapPlaybackTimeThroughSegments(42_000, segments)).toEqual({
+      mappedTimeMs: 12_000,
+      inNonMusicSegment: false,
+    });
+
+    const timeline = {
+      ...parseLrc(
+        `
+[00:02.00]Verse 1
+[00:10.00]Chorus after dialogue
+`,
+        SAMPLE_TRACK.track_id,
+        'lrclib + sponsorblock',
+        60_000,
+      ),
+      non_music_segments: segments,
+    };
+
+    const frameAfterDialogue = computeLyricsFrame({
+      track: SAMPLE_TRACK,
+      timeline,
+      currentTimeMs: 42_000,
+      offsetMs: 0,
+      isPlaying: true,
+      overlayMode: false,
+    });
+    expect(frameAfterDialogue.current_line?.text).toBe('Chorus after dialogue');
+    expect(frameAfterDialogue.in_non_music_segment).toBe(false);
   });
 });

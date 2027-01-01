@@ -29,6 +29,13 @@ const api: ElectronBridgeAPI = {
     ipcRenderer.invoke(IPC_CHANNELS.UPDATE_FINGERPRINT_CONFIG, config),
   identifyAudioBuffer: (audioBase64, mimeType) =>
     ipcRenderer.invoke(IPC_CHANNELS.IDENTIFY_AUDIO_BUFFER, audioBase64, mimeType),
+  calibrateOffsetWithAudio: (audioBase64, mimeType, sampleEndMediaPosMs) =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.CALIBRATE_OFFSET_BUFFER,
+      audioBase64,
+      mimeType,
+      sampleEndMediaPosMs,
+    ),
   toggleDemoMode: (payload: DemoControlPayload) =>
     ipcRenderer.invoke(IPC_CHANNELS.TRIGGER_DEMO_MODE, payload),
   demoSeek: (positionMs) => ipcRenderer.invoke(IPC_CHANNELS.DEMO_SEEK, positionMs),
@@ -45,6 +52,8 @@ const api: ElectronBridgeAPI = {
     subscribe(IPC_CHANNELS.OFFSET_UPDATE, cb),
   onFingerprintStatus: (cb: (state: FingerprintState) => void) =>
     subscribe(IPC_CHANNELS.FINGERPRINT_STATUS, cb),
+  onAutoCalibrateRequest: (cb: (payload: { track_id: string; reason: string }) => void) =>
+    subscribe(IPC_CHANNELS.REQUEST_AUTO_CALIBRATE, cb),
   onShortcutOffsetDelta: (cb: (deltaMs: number) => void) =>
     subscribe(IPC_CHANNELS.SHORTCUT_OFFSET_DELTA, cb),
   onFullScreenChange: (cb: (isFullScreen: boolean) => void) =>

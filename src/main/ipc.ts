@@ -1,6 +1,7 @@
 import { BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import { LyricsFetcher } from '../pipeline/fetcher';
 import { createAmbientTimeline } from '../pipeline/parser';
+import { lookupSponsorBlockForTrack } from '../pipeline/sponsorblock';
 import { LyricsLocalStore } from '../pipeline/store';
 import {
   IPC_CHANNELS,
@@ -11,8 +12,9 @@ import {
   type LyricsTimeline,
   type MediaSessionSnapshot,
 } from '../shared/types';
-import { FingerprintService } from './fingerprint';
+import { computeCalibratedOffsetMs, FingerprintService } from './fingerprint';
 import { MediaSessionManager } from './media-session';
+import { isLikelyMusicVideo } from './media-session/titleCleaner';
 
 export class MainIpcController {
   private readonly getWindow: () => BrowserWindow | null;
@@ -28,6 +30,7 @@ export class MainIpcController {
   private overlayMode = false;
   private manualFullScreen = false;
   private savedWindowBounds: Electron.Rectangle | null = null;
+  private autoCalibratedTracks = new Set<string>();
 
   constructor(
     getWindow: () => BrowserWindow | null,
@@ -131,6 +134,78 @@ export class MainIpcController {
           return this.fingerprintState;
         } catch (err) {
           const msg = err instanceof Error ? err.message : '音訊辨識失敗';
+          this.setFingerprintState({ status: 'error', message: msg });
+          return this.fingerprintState;
+        }
+      },
+    );
+
+    ipcMain.handle(
+      IPC_CHANNELS.CALIBRATE_OFFSET_BUFFER,
+      async (
+        _event,
+        audioBase64: string,
+        mimeType: string,
+        sampleEndMediaPosMs: number,
+      ): Promise<FingerprintState> => {
+        const snapshot = this.mediaSession.getCurrentSnapshot();
+        const activeTrack = snapshot.track;
+        if (!activeTrack) {
+          this.setFingerprintState({
+            status: 'error',
+            message: '目前沒有正在播放的系統音源可供校準',
+          });
+          return this.fingerprintState;
+        }
+
+        this.setFingerprintState({ status: 'identifying', message: '正在比對原曲時間軸並計算偏移…' });
+        try {
+          const match = await this.fingerprintService.identifyBase64(audioBase64, mimeType);
+          if (!match) {
+            this.setFingerprintState({
+              status: 'not_found',
+              message: '無法比對目前音訊片段（若正在播片頭劇情，請等音樂開始後再試一次）',
+            });
+            return this.fingerprintState;
+          }
+
+          // If current track had no synced lyrics yet, fetch using the clean fingerprinted metadata
+          if (!this.activeTimeline || this.activeTimeline.mode !== 'synced') {
+            const cleanTimeline = await this.fetcher.fetchForTrack(match.track, {
+              bypassCache: false,
+            });
+            if (cleanTimeline.mode === 'synced') {
+              const rebound: LyricsTimeline = {
+                ...cleanTimeline,
+                track_id: activeTrack.track_id,
+                source: `${cleanTimeline.source} + fingerprint`,
+              };
+              this.store.setCachedLyrics(activeTrack.track_id, rebound);
+              this.activeTimeline = rebound;
+              this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, rebound);
+            }
+          }
+
+          const calibratedOffset = computeCalibratedOffsetMs(
+            match.sample_position_ms,
+            sampleEndMediaPosMs,
+          );
+          const savedOffset = this.store.setOffset(activeTrack.track_id, calibratedOffset);
+
+          this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
+            track_id: activeTrack.track_id,
+            offset_ms: savedOffset,
+          });
+
+          const secLabel = `${savedOffset > 0 ? '+' : ''}${(savedOffset / 1000).toFixed(2)}s`;
+          this.setFingerprintState({
+            status: 'matched',
+            message: `已自動校準 MV 時間軸：${secLabel}（${match.track.artist} - ${match.track.title}）`,
+            lastMatchedAt: Date.now(),
+          });
+          return this.fingerprintState;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '音訊偏移校準失敗';
           this.setFingerprintState({ status: 'error', message: msg });
           return this.fingerprintState;
         }
@@ -302,14 +377,60 @@ export class MainIpcController {
     bypassCache: boolean,
   ): Promise<void> {
     if (!snapshot.track) return;
+    const track = snapshot.track;
     const version = ++this.fetchVersion;
-    const timeline = await this.fetcher.fetchForTrack(snapshot.track, { bypassCache });
+
+    // Run LRCLIB lyrics lookup and SponsorBlock music_offtopic resolution in parallel
+    const [timeline, nonMusicSegments] = await Promise.all([
+      this.fetcher.fetchForTrack(track, { bypassCache }),
+      lookupSponsorBlockForTrack(track).catch(() => []),
+    ]);
 
     // Ignore stale results if user already skipped to another song
     if (version !== this.fetchVersion) return;
 
-    this.activeTimeline = timeline;
-    this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, timeline);
+    const enrichedTimeline: LyricsTimeline =
+      nonMusicSegments.length > 0
+        ? {
+            ...timeline,
+            non_music_segments: nonMusicSegments,
+            source: `${timeline.source} + sponsorblock`,
+          }
+        : timeline;
+
+    this.activeTimeline = enrichedTimeline;
+    this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, enrichedTimeline);
+
+    // Auto-calibrate MV offset via Audio Fingerprinting when:
+    // 1. SponsorBlock had no non-music segments for this video
+    // 2. Track has no saved offset yet and looks like an MV (title tag or >6s duration mismatch)
+    // 3. Auto-calibration is enabled and a fingerprint provider (AudD/ACRCloud) is configured
+    const settings = this.store.getSettings();
+    const hasSavedOffset = this.store.getOffset(track.track_id) !== 0;
+    const durationDiffMs =
+      enrichedTimeline.reference_duration_ms && track.duration_ms > 0
+        ? Math.abs(track.duration_ms - enrichedTimeline.reference_duration_ms)
+        : 0;
+    const looksLikeMv = isLikelyMusicVideo(track.raw_title) || durationDiffMs > 6000;
+
+    if (
+      settings.fingerprint.autoFallback &&
+      this.fingerprintService.isConfigured() &&
+      nonMusicSegments.length === 0 &&
+      !hasSavedOffset &&
+      looksLikeMv &&
+      snapshot.is_playing &&
+      !this.autoCalibratedTracks.has(track.track_id)
+    ) {
+      this.autoCalibratedTracks.add(track.track_id);
+      this.sendToRenderer(IPC_CHANNELS.REQUEST_AUTO_CALIBRATE, {
+        track_id: track.track_id,
+        reason:
+          durationDiffMs > 6000
+            ? `偵測到 MV 曲長差異 (${Math.round(durationDiffMs / 1000)}s)，自動啟動音訊指紋校準…`
+            : '偵測到 MV 曲目，自動啟動音訊指紋校準…',
+      });
+    }
   }
 
   private setFingerprintState(state: FingerprintState): void {

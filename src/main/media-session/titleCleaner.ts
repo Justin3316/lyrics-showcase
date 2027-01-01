@@ -19,6 +19,14 @@ const PURE_NOISE_SEGMENT_REGEX =
   /^(?:official(?:\s+(?:music\s+)?video|\s+audio|\s+mv)?|music\s*video|lyric\s*video|lyrics?|m\/v|mv|4k|8k|hd|hq|60\s*fps|visualizer|官方(?:mv)?|完整版|動態歌詞)$/i;
 
 const ARTIST_SUFFIX_NOISE = /\s*(?:-\s*topic|official|vevo|music\s*channel)$/i;
+const FEAT_SUFFIX_REGEX = /\s+(?:feat\.?|ft\.?|featuring)\s+.*$/i;
+
+/**
+ * Checks whether the raw title indicates a Music Video (which may have cinematic intros/outros).
+ */
+export function isLikelyMusicVideo(rawTitle: string): boolean {
+  return /(?:\bmv\b|\bm\/v\b|music\s*video|official\s*video|官方\s*mv)/i.test(rawTitle);
+}
 
 function stripSegmentNoise(segment: string): string {
   let cleaned = segment.trim();
@@ -90,6 +98,20 @@ export function cleanTrackMetadata(rawTitle: string, rawArtist: string): Cleaned
   // Clean artist suffixes like "YOASOBI - Topic" or "TaylorSwiftVEVO"
   artist = artist.replace(ARTIST_SUFFIX_NOISE, '').trim();
   artist = artist.replace(/\s*VEVO$/i, '').trim();
+
+  // Handle "<Song> MV by <Artist>" / "<Song> by <Artist>" pattern (e.g. "時差 MV by KOLOR feat. Evelyn Choi")
+  const mvByMatch = title.match(/^(.+?)\s+(?:(?:official\s+)?(?:music\s*video|m\/v|mv)\s+)?by\s+(.+)$/i);
+  if (mvByMatch) {
+    const songPart = mvByMatch[1].trim();
+    const artistPart = mvByMatch[2].replace(FEAT_SUFFIX_REGEX, '').trim();
+    if (songPart && artistPart && (!artist || isLikelyGenericChannel(artist, artistPart))) {
+      title = songPart;
+      artist = artistPart;
+    }
+  }
+
+  // Strip trailing "feat. ..." from title if still present
+  title = title.replace(FEAT_SUFFIX_REGEX, '').trim();
 
   // If title follows "Artist - Song" or "Artist -【Song】" (common on YouTube)
   const dashSplit = title.match(/^(.+?)(?:\s+[-–—]\s+|\s+[-–—](?=[「『【《"']))(.+)$/);

@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, desktopCapturer, session } from 'electron';
 import path from 'node:path';
 import { LyricsLocalStore } from '../pipeline/store';
 import { MainIpcController } from './ipc';
@@ -46,6 +46,23 @@ function createMainWindow(store: LyricsLocalStore): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  // Enable silent Windows WASAPI system audio loopback for Audio Fingerprinting & MV Auto-Calibration
+  session.defaultSession.setDisplayMediaRequestHandler(
+    (_request, callback) => {
+      desktopCapturer
+        .getSources({ types: ['screen'] })
+        .then((sources) => {
+          if (sources.length > 0) {
+            callback({ video: sources[0], audio: 'loopback' });
+          } else {
+            callback({});
+          }
+        })
+        .catch(() => callback({}));
+    },
+    { useSystemPicker: false },
+  );
+
   const storePath = path.join(app.getPath('userData'), 'lyrics-showcase-store.json');
   const store = new LyricsLocalStore(storePath);
 

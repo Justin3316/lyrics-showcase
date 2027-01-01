@@ -19,6 +19,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [acrHost, setAcrHost] = useState(settings.fingerprint.acrHost ?? '');
   const [acrKey, setAcrKey] = useState(settings.fingerprint.acrAccessKey ?? '');
   const [acrSecret, setAcrSecret] = useState(settings.fingerprint.acrAccessSecret ?? '');
+  const [autoFallback, setAutoFallback] = useState(Boolean(settings.fingerprint.autoFallback));
   const [durationSec, setDurationSec] = useState(
     Math.round((settings.fingerprint.captureDurationMs || 5000) / 1000),
   );
@@ -33,6 +34,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
       acrHost: acrHost.trim() || undefined,
       acrAccessKey: acrKey.trim() || undefined,
       acrAccessSecret: acrSecret.trim() || undefined,
+      autoFallback,
       captureDurationMs: Math.max(4, Math.min(6, durationSec)) * 1000,
     });
     onClose();
@@ -132,7 +134,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
 
           <div>
             <label className="block text-xs font-medium text-white/70 mb-1.5 tabular-nums">
-              取樣秒數：{durationSec} 秒（建議 4–6 秒）
+              取樣秒數：{durationSec} 秒（建議 4–6 秒，支援 Windows 系統音訊 Loopback，戴耳機也可辨識）
             </label>
             <input
               type="range"
@@ -144,12 +146,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             />
           </div>
 
+          <label className="flex items-start gap-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] p-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoFallback}
+              onChange={(e) => setAutoFallback(e.target.checked)}
+              className="mt-0.5 accent-white"
+            />
+            <span className="text-xs text-white/80 leading-relaxed">
+              <strong className="text-white block">MV 自動校準偏移（SponsorBlock + 音訊指紋）</strong>
+              播放 YouTube MV 時優先自動套用免費 SponsorBlock 非音樂片段扣除；若查無片段且偵測到 MV 曲長差異，自動擷取系統音訊計算並記憶 <code className="font-mono">offset_ms</code>。
+            </span>
+          </label>
+
           <div className="rounded-xl bg-white/[0.04] border border-white/[0.08] p-3.5 text-xs text-white/70 space-y-1.5">
             <div className="font-semibold text-white/90 mb-1">快捷鍵總覽</div>
             <div>
               <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">[</kbd> /{' '}
               <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">]</kbd> ：微調歌詞偏移
-              ±100ms（全域支援 <span>Ctrl+Shift+[ / ]</span>）
+              ±100ms（按住 <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">Shift</kbd> 調整 ±1s；全域支援 <span>Ctrl+Shift+[ / ]</span>）
             </div>
             <div>
               <kbd className="px-1.5 py-0.5 rounded bg-white/15 font-medium">\</kbd> ：重設目前曲目偏移為 0ms

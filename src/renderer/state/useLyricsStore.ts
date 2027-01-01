@@ -78,6 +78,7 @@ interface LyricsStoreState {
   refreshLyrics(): Promise<void>;
   updateFingerprintConfig(partial: Partial<FingerprintConfig>): Promise<void>;
   triggerAudioFingerprint(): Promise<void>;
+  triggerAutoCalibrateOffset(reason?: string): Promise<void>;
   setFingerprintState(state: FingerprintState): void;
 }
 
@@ -300,7 +301,7 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     set({
       fingerprintState: {
         status: 'listening',
-        message: `正在聆聽環境/系統音訊 (${Math.round(durationMs / 1000)}s)…`,
+        message: `正在擷取系統音訊 (${Math.round(durationMs / 1000)}s)…`,
       },
     });
     try {
@@ -312,6 +313,39 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
         fingerprintState: {
           status: 'error',
           message: err instanceof Error ? err.message : '音訊擷取失敗',
+        },
+      });
+    }
+  },
+
+  async triggerAutoCalibrateOffset(reason?: string) {
+    const bridge = window.lyricsBridge;
+    if (!bridge) return;
+    const currentStatus = get().fingerprintState.status;
+    if (currentStatus === 'listening' || currentStatus === 'identifying') return;
+
+    const durationMs = get().settings.fingerprint.captureDurationMs || 5000;
+    set({
+      fingerprintState: {
+        status: 'listening',
+        message: reason || `正在擷取系統音訊以自動校準 MV 偏移 (${Math.round(durationMs / 1000)}s)…`,
+      },
+    });
+    try {
+      const clip = await captureAudioClip(durationMs);
+      // Sample the exact interpolated media position at the millisecond recording stopped
+      const sampleEndMediaPosMs = interpolator.getPositionMs(clip.capturedAtPerfMs);
+      const result = await bridge.calibrateOffsetWithAudio(
+        clip.base64,
+        clip.mimeType,
+        sampleEndMediaPosMs,
+      );
+      set({ fingerprintState: result });
+    } catch (err) {
+      set({
+        fingerprintState: {
+          status: 'error',
+          message: err instanceof Error ? err.message : '自動校準音訊擷取失敗',
         },
       });
     }

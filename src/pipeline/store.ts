@@ -128,7 +128,8 @@ export class LyricsLocalStore {
   }
 
   setOffset(trackId: string, offsetMs: number): number {
-    const clamped = Math.max(-30_000, Math.min(30_000, Math.round(offsetMs)));
+    // Allow up to ±3 minutes offset to handle long cinematic MV intros/outros
+    const clamped = Math.max(-180_000, Math.min(180_000, Math.round(offsetMs)));
     if (clamped === 0) {
       delete this.data.offsets[trackId];
     } else {

@@ -41,6 +41,12 @@ export const App: React.FC = () => {
     const unsubFp = bridge.onFingerprintStatus((fpState) => {
       useLyricsStore.getState().setFingerprintState(fpState);
     });
+    const unsubAutoCal = bridge.onAutoCalibrateRequest((payload) => {
+      const s = useLyricsStore.getState();
+      if (s.session.track?.track_id === payload.track_id) {
+        void s.triggerAutoCalibrateOffset(payload.reason);
+      }
+    });
     const unsubShortcut = bridge.onShortcutOffsetDelta(() => {
       const s = useLyricsStore.getState();
       if (s.session.track) {
@@ -56,6 +62,7 @@ export const App: React.FC = () => {
       unsubLyrics();
       unsubOffset();
       unsubFp();
+      unsubAutoCal();
       unsubShortcut();
       unsubFullScreen();
     };
@@ -86,12 +93,12 @@ export const App: React.FC = () => {
       }
 
       const store = useLyricsStore.getState();
-      if (event.key === '[') {
+      if (event.key === '[' || event.key === '{') {
         event.preventDefault();
-        void store.adjustOffset(-100);
-      } else if (event.key === ']') {
+        void store.adjustOffset(event.shiftKey ? -1000 : -100);
+      } else if (event.key === ']' || event.key === '}') {
         event.preventDefault();
-        void store.adjustOffset(100);
+        void store.adjustOffset(event.shiftKey ? 1000 : 100);
       } else if (event.key === '\\') {
         event.preventDefault();
         void store.resetOffset();

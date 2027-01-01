@@ -130,11 +130,24 @@ function recordToTimeline(
   query: LyricsQuery,
   sourceLabel: string,
 ): LyricsTimeline | null {
+  const referenceDurationMs =
+    typeof record.duration === 'number' && record.duration > 0
+      ? Math.round(record.duration * 1000)
+      : undefined;
+
   if (record.syncedLyrics && record.syncedLyrics.trim()) {
-    return parseLrc(record.syncedLyrics, query.track_id, sourceLabel, query.duration_ms);
+    const parsed = parseLrc(record.syncedLyrics, query.track_id, sourceLabel, query.duration_ms);
+    return {
+      ...parsed,
+      reference_duration_ms: referenceDurationMs,
+    };
   }
   if (record.plainLyrics && record.plainLyrics.trim()) {
-    return createPlainTimeline(record.plainLyrics, query.track_id, sourceLabel);
+    const plain = createPlainTimeline(record.plainLyrics, query.track_id, sourceLabel);
+    return {
+      ...plain,
+      reference_duration_ms: referenceDurationMs,
+    };
   }
   return null;
 }

@@ -46,6 +46,12 @@ export interface LyricLine {
   words?: LyricWord[];
 }
 
+export interface NonMusicSegment {
+  start_ms: number;
+  end_ms: number;
+  category: string;
+}
+
 export interface LyricsTimeline {
   track_id: string;
   mode: DisplayMode;
@@ -53,6 +59,10 @@ export interface LyricsTimeline {
   lines: LyricLine[];
   plain_text?: string;
   header_offset_ms?: number;
+  /** Studio reference track duration from LRCLIB (ms), used to detect MV duration mismatches. */
+  reference_duration_ms?: number;
+  /** YouTube SponsorBlock music_offtopic segments (intro/dialogue/outro) subtracted automatically. */
+  non_music_segments?: NonMusicSegment[];
   fetched_at: number;
 }
 
@@ -72,6 +82,7 @@ export interface LyricsFrame {
   mode: DisplayMode;
   overlay_mode: boolean;
   vertical_writing?: boolean;
+  in_non_music_segment?: boolean;
   lyrics_source: string;
 }
 
@@ -148,6 +159,8 @@ export const IPC_CHANNELS = {
   SET_THEME: 'settings:set-theme',
   UPDATE_FINGERPRINT_CONFIG: 'settings:update-fingerprint',
   IDENTIFY_AUDIO_BUFFER: 'fingerprint:identify-buffer',
+  CALIBRATE_OFFSET_BUFFER: 'fingerprint:calibrate-offset-buffer',
+  REQUEST_AUTO_CALIBRATE: 'fingerprint:request-auto-calibrate',
   TRIGGER_DEMO_MODE: 'demo:toggle',
   DEMO_SEEK: 'demo:seek',
   DEMO_PLAY_PAUSE: 'demo:play-pause',
@@ -177,6 +190,11 @@ export interface ElectronBridgeAPI {
   setTheme(themeId: string): Promise<void>;
   updateFingerprintConfig(config: Partial<FingerprintConfig>): Promise<AppSettings>;
   identifyAudioBuffer(audioBase64: string, mimeType: string): Promise<FingerprintState>;
+  calibrateOffsetWithAudio(
+    audioBase64: string,
+    mimeType: string,
+    sampleEndMediaPosMs: number,
+  ): Promise<FingerprintState>;
   toggleDemoMode(payload: DemoControlPayload): Promise<void>;
   demoSeek(positionMs: number): Promise<void>;
   demoPlayPause(): Promise<void>;
@@ -188,6 +206,7 @@ export interface ElectronBridgeAPI {
   onLyricsUpdate(cb: (timeline: LyricsTimeline) => void): () => void;
   onOffsetUpdate(cb: (payload: OffsetUpdatePayload) => void): () => void;
   onFingerprintStatus(cb: (state: FingerprintState) => void): () => void;
+  onAutoCalibrateRequest(cb: (payload: { track_id: string; reason: string }) => void): () => void;
   onShortcutOffsetDelta(cb: (deltaMs: number) => void): () => void;
   onFullScreenChange(cb: (isFullScreen: boolean) => void): () => void;
 }

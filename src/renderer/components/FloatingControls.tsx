@@ -2,6 +2,7 @@ import React from 'react';
 import {
   AlignVerticalJustifyCenter,
   AudioLines,
+  Crosshair,
   Disc3,
   Layers,
   Maximize2,
@@ -56,6 +57,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   const demoSeek = useLyricsStore((s) => s.demoSeek);
   const refreshLyrics = useLyricsStore((s) => s.refreshLyrics);
   const triggerAudioFingerprint = useLyricsStore((s) => s.triggerAudioFingerprint);
+  const triggerAutoCalibrateOffset = useLyricsStore((s) => s.triggerAutoCalibrateOffset);
 
   const isListening =
     fingerprintState.status === 'listening' || fingerprintState.status === 'identifying';
@@ -161,6 +163,22 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
               +100ms
             </button>
           </div>
+
+          {/* Audio Fingerprint MV Offset Auto-Calibration */}
+          {!demoEnabled && frame.track && (
+            <button
+              type="button"
+              disabled={isListening}
+              onClick={() => void triggerAutoCalibrateOffset()}
+              title="擷取系統音訊指紋並自動計算 MV 偏移秒數（需在設定填入 AudD 或 ACRCloud 金鑰）"
+              className={`${neutralBtn} ${
+                isListening ? `${activeSurface} animate-pulse` : inactiveSurface
+              }`}
+            >
+              <Crosshair className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{isListening ? '校準中…' : '自動校準'}</span>
+            </button>
+          )}
 
           {/* Audio Fingerprint Fallback */}
           <button
