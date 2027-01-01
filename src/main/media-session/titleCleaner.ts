@@ -12,7 +12,7 @@ const NOISE_BRACKET_PATTERNS: RegExp[] = [
 ];
 
 const TRAILING_NOISE_PATTERNS: RegExp[] = [
-  /(?:\s+|(?<=[」』】》\])]))(?:official\s+(?:music\s+)?video|official\s+audio|official\s+mv|lyric\s+video|lyrics?|m\/v|mv|4k|8k|hd|hq)\s*$/gi,
+  /(?:\s+|(?<=[」』】》\])\p{Script=Han}]))(?:official\s+(?:music\s+)?video|official\s+audio|official\s+mv|lyric\s+video|lyrics?|m\/v|mv|4k|8k|hd|hq)\s*$/giu,
 ];
 
 const PURE_NOISE_SEGMENT_REGEX =

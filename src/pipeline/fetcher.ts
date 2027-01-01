@@ -1,3 +1,4 @@
+import { cleanTrackMetadata } from '../main/media-session/titleCleaner';
 import type { LyricsTimeline, TrackInfo } from '../shared/types';
 import { createAmbientTimeline, createPlainTimeline, parseLrc } from './parser';
 import type { LyricsLocalStore } from './store';
@@ -28,6 +29,96 @@ export interface LrclibRecord {
 
 const USER_AGENT = 'LyricsShowcase/0.1.0 (https://github.com/Justin3316/lyrics-showcase)';
 const VARIANT_KEYWORDS = ['live', 'remix', 'acoustic', 'instrumental', 'karaoke', 'cover'];
+const HAN_REGEX = /\p{Script=Han}/u;
+const YT_RUNS_TITLE_REGEX = /"title":\{"runs":\[\{"text":"([^"]{2,90})"\}/g;
+
+/**
+ * Checks whether a query title is non-CJK (English or romanized pinyin/Jyutping)
+ * and therefore benefits from discovering its Chinese song title alias
+ * (e.g. "C AllStar - In Memory Of You" -> "逾越生死").
+ */
+export function hasHanCharacters(text: string): boolean {
+  return HAN_REGEX.test(text);
+}
+
+/**
+ * Extracts plausible Chinese song title aliases from YouTube search result HTML
+ * matching the same artist.
+ */
+export function extractChineseTitleAliasesFromHtml(
+  html: string,
+  artist: string,
+): string[] {
+  const normArtist = normalizeForMatch(artist);
+  if (!normArtist) return [];
+
+  const aliases: string[] = [];
+  const seen = new Set<string>();
+
+  YT_RUNS_TITLE_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = YT_RUNS_TITLE_REGEX.exec(html)) !== null && aliases.length < 3) {
+    const raw = match[1]
+      .replace(/\\u([0-9a-fA-F]{4})/g, (_m, hex: string) =>
+        String.fromCharCode(parseInt(hex, 16)),
+      )
+      .trim();
+
+    if (/medley|串燒|合輯|playlist|live|concert|reaction|cover/i.test(raw)) continue;
+
+    const cleaned = cleanTrackMetadata(raw, artist);
+    const candidateTitle = cleaned.title.trim();
+    if (!hasHanCharacters(candidateTitle)) continue;
+
+    const normRaw = normalizeForMatch(raw);
+    const normCleanedArtist = normalizeForMatch(cleaned.artist);
+    const artistOk =
+      normRaw.includes(normArtist) ||
+      (normCleanedArtist.length > 0 &&
+        (normCleanedArtist.includes(normArtist) || normArtist.includes(normCleanedArtist)));
+    if (!artistOk) continue;
+
+    const key = normalizeForMatch(candidateTitle);
+    if (key && !seen.has(key) && candidateTitle.length <= 24) {
+      seen.add(key);
+      aliases.push(candidateTitle);
+    }
+  }
+
+  return aliases;
+}
+
+/**
+ * Free, zero-API-key alias resolver for Chinese songs listed under English or romanized titles
+ * on YouTube Music / Spotify (e.g. "C AllStar - In Memory Of You" -> "逾越生死").
+ */
+async function resolveChineseTitleAliases(
+  query: LyricsQuery,
+  signal: AbortSignal,
+): Promise<string[]> {
+  if (!query.artist.trim() || !query.title.trim() || hasHanCharacters(query.title)) {
+    return [];
+  }
+
+  try {
+    const params = new URLSearchParams({
+      search_query: `${query.artist} ${query.title}`,
+    });
+    const res = await fetch(`https://www.youtube.com/results?${params.toString()}`, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept-Language': 'zh-HK,zh-TW;q=0.9,en;q=0.8',
+      },
+      signal,
+    });
+    if (!res.ok) return [];
+    const html = await res.text();
+    return extractChineseTitleAliasesFromHtml(html, query.artist);
+  } catch {
+    return [];
+  }
+}
 
 function normalizeForMatch(value: string): string {
   return value
@@ -226,6 +317,26 @@ export class LrclibSource implements LyricsSource {
       }
       if (result?.mode === 'plain' && !bestPlainFallback) {
         bestPlainFallback = result;
+      }
+    }
+
+    // 3. Chinese title alias fallback for Cantopop/Mandopop songs listed under English/romanized names
+    //    (e.g. "C AllStar - In Memory Of You" -> discovers "逾越生死" -> matches LRCLIB!)
+    if (!signal.aborted && query.artist.trim() && !hasHanCharacters(query.title)) {
+      const chineseAliases = await resolveChineseTitleAliases(query, signal);
+      for (const aliasTitle of chineseAliases) {
+        if (signal.aborted) return null;
+        const aliasQuery: LyricsQuery = {
+          ...query,
+          title: aliasTitle,
+        };
+        const result = await this.searchOnce(`${query.artist} ${aliasTitle}`, aliasQuery, signal);
+        if (result?.mode === 'synced') {
+          return { ...result, source: `${result.source} (alias: ${aliasTitle})` };
+        }
+        if (result?.mode === 'plain' && !bestPlainFallback) {
+          bestPlainFallback = { ...result, source: `${result.source} (alias: ${aliasTitle})` };
+        }
       }
     }
 

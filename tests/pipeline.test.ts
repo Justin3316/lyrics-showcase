@@ -10,6 +10,7 @@ import {
 import { cleanTrackMetadata, isLikelyMusicVideo } from '../src/main/media-session/titleCleaner';
 import {
   buildFallbackSearchQueries,
+  extractChineseTitleAliasesFromHtml,
   LrclibSource,
   LyricsFetcher,
   scoreCandidate,
@@ -109,6 +110,16 @@ describe('YouTube & Media Session Title Cleaner', () => {
       syncedLyrics: "[00:01.01]I can't find any consolation",
     };
     expect(scoreCandidate(wrongEnglishSong, query)).toBeLessThan(20);
+  });
+
+  it('extracts Chinese title alias from YouTube HTML when song is listed in English', () => {
+    const sampleHtml = `
+      {"title":{"runs":[{"text":"C AllStar - 逾越生死MV [Official] [官方]"}]}}
+      {"title":{"runs":[{"text":"『C AllStar Medley』薄情歌 逾越生死 天梯"}]}}
+      {"title":{"runs":[{"text":"In Memory Of You (Live)"}]}}
+    `;
+    const aliases = extractChineseTitleAliasesFromHtml(sampleHtml, 'C AllStar');
+    expect(aliases).toEqual(['逾越生死']);
   });
 
   it('rejects unrelated false-positive fingerprint matches during MV calibration', () => {
