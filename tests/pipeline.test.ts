@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   computeCalibratedOffsetMs,
   isTrackMatchCompatible,
+  shouldApplyCalibratedOffset,
 } from '../src/main/fingerprint';
 import { cleanTrackMetadata, isLikelyMusicVideo } from '../src/main/media-session/titleCleaner';
 import {
@@ -70,6 +71,13 @@ describe('YouTube & Media Session Title Cleaner', () => {
     expect(computeCalibratedOffsetMs(15_500, 40_000)).toBe(-24_500);
     // MV starts 2s early compared to studio track
     expect(computeCalibratedOffsetMs(18_000, 16_000)).toBe(2_000);
+  });
+
+  it('ignores sub-1500ms jitter via deadzone while applying real MV intro offsets', () => {
+    expect(shouldApplyCalibratedOffset(-370)).toBe(false);
+    expect(shouldApplyCalibratedOffset(1200)).toBe(false);
+    expect(shouldApplyCalibratedOffset(-1500)).toBe(true);
+    expect(shouldApplyCalibratedOffset(-24_500)).toBe(true);
   });
 
   it('rejects unrelated false-positive fingerprint matches during MV calibration', () => {

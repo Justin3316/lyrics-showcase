@@ -52,6 +52,8 @@ export function isTrackMatchCompatible(
   return titleOk || artistOk;
 }
 
+export const CALIBRATION_DEADZONE_MS = 1500;
+
 /**
  * Computes the exact per-track offset_ms that aligns an MV / alternate video's playback clock
  * to the studio LRCLIB lyrics timeline.
@@ -65,6 +67,17 @@ export function computeCalibratedOffsetMs(
   mediaSampleEndMs: number,
 ): number {
   return Math.round(studioSampleEndMs - mediaSampleEndMs);
+}
+
+/**
+ * Ignores sub-deadzone offsets (default ±1500ms) caused by audio capture / API quantization jitter
+ * so tracks that are already aligned with studio LRCLIB lyrics stay at a crisp 0ms.
+ */
+export function shouldApplyCalibratedOffset(
+  calibratedOffsetMs: number,
+  deadzoneMs = CALIBRATION_DEADZONE_MS,
+): boolean {
+  return Math.abs(calibratedOffsetMs) >= deadzoneMs;
 }
 
 export interface FingerprintProvider {

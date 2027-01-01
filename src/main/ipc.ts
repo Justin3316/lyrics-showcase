@@ -16,6 +16,7 @@ import {
   computeCalibratedOffsetMs,
   FingerprintService,
   isTrackMatchCompatible,
+  shouldApplyCalibratedOffset,
 } from './fingerprint';
 import { MediaSessionManager } from './media-session';
 import { isLikelyMusicVideo } from './media-session/titleCleaner';
@@ -217,6 +218,16 @@ export class MainIpcController {
               this.activeTimeline = rebound;
               this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, rebound);
             }
+          }
+
+          // Deadzone: if offset is within ±1500ms, the track is already aligned with studio lyrics
+          if (!shouldApplyCalibratedOffset(calibratedOffset)) {
+            this.setFingerprintState({
+              status: 'matched',
+              message: `原曲時間軸已對齊（量測差異 ${calibratedOffset > 0 ? '+' : ''}${calibratedOffset}ms），維持 0ms`,
+              lastMatchedAt: Date.now(),
+            });
+            return this.fingerprintState;
           }
 
           const savedOffset = this.store.setOffset(activeTrack.track_id, calibratedOffset);
@@ -436,18 +447,23 @@ export class MainIpcController {
     // 3. Auto-calibration is enabled and a fingerprint provider (AudD/ACRCloud) is configured
     const settings = this.store.getSettings();
     const hasSavedOffset = this.store.getOffset(track.track_id) !== 0;
-    const durationDiffMs =
-      enrichedTimeline.reference_duration_ms && track.duration_ms > 0
-        ? Math.abs(track.duration_ms - enrichedTimeline.reference_duration_ms)
-        : 0;
-    const looksLikeMv = isLikelyMusicVideo(track.raw_title) || durationDiffMs > 6000;
+    const hasBothDurations =
+      Boolean(enrichedTimeline.reference_duration_ms) && track.duration_ms > 0;
+    const durationDiffMs = hasBothDurations
+      ? Math.abs(track.duration_ms - (enrichedTimeline.reference_duration_ms ?? 0))
+      : 0;
+    // When both MV and studio durations are known, only auto-calibrate if they diverge by >4s;
+    // otherwise fall back to checking MV keywords in the raw title.
+    const needsMvCalibration = hasBothDurations
+      ? durationDiffMs > 4000
+      : isLikelyMusicVideo(track.raw_title);
 
     if (
       settings.fingerprint.autoFallback &&
       this.fingerprintService.isConfigured() &&
       nonMusicSegments.length === 0 &&
       !hasSavedOffset &&
-      looksLikeMv &&
+      needsMvCalibration &&
       snapshot.is_playing &&
       !this.autoCalibratedTracks.has(track.track_id)
     ) {
@@ -455,7 +471,7 @@ export class MainIpcController {
       this.sendToRenderer(IPC_CHANNELS.REQUEST_AUTO_CALIBRATE, {
         track_id: track.track_id,
         reason:
-          durationDiffMs > 6000
+          durationDiffMs > 4000
             ? `偵測到 MV 曲長差異 (${Math.round(durationDiffMs / 1000)}s)，自動啟動音訊指紋校準…`
             : '偵測到 MV 曲目，自動啟動音訊指紋校準…',
       });
