@@ -4,6 +4,7 @@ import { createAmbientTimeline } from '../pipeline/parser';
 import { lookupSponsorBlockForTrack } from '../pipeline/sponsorblock';
 import { LyricsLocalStore } from '../pipeline/store';
 import {
+  buildOffsetKey,
   IPC_CHANNELS,
   type DemoControlPayload,
   type FingerprintConfig,
@@ -58,8 +59,8 @@ export class MainIpcController {
 
     ipcMain.handle(IPC_CHANNELS.GET_INITIAL_STATE, (): InitialAppState => {
       const session = this.mediaSession.getCurrentSnapshot();
-      const trackId = session.track?.track_id;
-      const offsetMs = trackId ? this.store.getOffset(trackId) : 0;
+      const offsetKey = session.track ? buildOffsetKey(session.track) : null;
+      const offsetMs = offsetKey ? this.store.getOffset(offsetKey) : 0;
       const timeline = this.mediaSession.isDemoEnabled()
         ? this.mediaSession.getDemoTimeline()
         : this.activeTimeline;
@@ -230,10 +231,11 @@ export class MainIpcController {
             return this.fingerprintState;
           }
 
-          const savedOffset = this.store.setOffset(activeTrack.track_id, calibratedOffset);
+          const offsetKey = buildOffsetKey(activeTrack);
+          const savedOffset = this.store.setOffset(offsetKey, calibratedOffset);
 
           this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
-            track_id: activeTrack.track_id,
+            track_id: offsetKey,
             offset_ms: savedOffset,
           });
 
@@ -368,11 +370,12 @@ export class MainIpcController {
   }
 
   private nudgeCurrentTrackOffset(deltaMs: number): void {
-    const trackId = this.mediaSession.getCurrentSnapshot().track?.track_id;
-    if (!trackId) return;
-    const updated = this.store.adjustOffset(trackId, deltaMs);
+    const track = this.mediaSession.getCurrentSnapshot().track;
+    if (!track) return;
+    const offsetKey = buildOffsetKey(track);
+    const updated = this.store.adjustOffset(offsetKey, deltaMs);
     this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
-      track_id: trackId,
+      track_id: offsetKey,
       offset_ms: updated,
     });
     this.sendToRenderer(IPC_CHANNELS.SHORTCUT_OFFSET_DELTA, deltaMs);
@@ -381,22 +384,22 @@ export class MainIpcController {
   private handleMediaSnapshot(snapshot: MediaSessionSnapshot): void {
     this.sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, snapshot);
 
-    const nextTrackId = snapshot.track?.track_id ?? null;
-    if (nextTrackId === this.activeTrackId) {
+    const nextTrackKey = snapshot.track ? buildOffsetKey(snapshot.track) : null;
+    if (nextTrackKey === this.activeTrackId) {
       return;
     }
 
-    this.activeTrackId = nextTrackId;
+    this.activeTrackId = nextTrackKey;
 
-    if (!snapshot.track) {
+    if (!snapshot.track || !nextTrackKey) {
       this.activeTimeline = null;
       this.sendToRenderer(IPC_CHANNELS.LYRICS_UPDATE, createAmbientTimeline('', 'none'));
       return;
     }
 
-    const offsetMs = this.store.getOffset(snapshot.track.track_id);
+    const offsetMs = this.store.getOffset(nextTrackKey);
     this.sendToRenderer(IPC_CHANNELS.OFFSET_UPDATE, {
-      track_id: snapshot.track.track_id,
+      track_id: nextTrackKey,
       offset_ms: offsetMs,
     });
 
@@ -457,7 +460,8 @@ export class MainIpcController {
     // 2. Track has no saved offset yet and looks like an MV (title tag or >6s duration mismatch)
     // 3. Auto-calibration is enabled and a fingerprint provider (AudD/ACRCloud) is configured
     const settings = this.store.getSettings();
-    const hasSavedOffset = this.store.getOffset(track.track_id) !== 0;
+    const offsetKey = buildOffsetKey(track);
+    const hasSavedOffset = this.store.getOffset(offsetKey) !== 0;
     const hasBothDurations =
       Boolean(enrichedTimeline.reference_duration_ms) && track.duration_ms > 0;
     const durationDiffMs = hasBothDurations
@@ -476,9 +480,9 @@ export class MainIpcController {
       !hasSavedOffset &&
       needsMvCalibration &&
       snapshot.is_playing &&
-      !this.autoCalibratedTracks.has(track.track_id)
+      !this.autoCalibratedTracks.has(offsetKey)
     ) {
-      this.autoCalibratedTracks.add(track.track_id);
+      this.autoCalibratedTracks.add(offsetKey);
       this.sendToRenderer(IPC_CHANNELS.REQUEST_AUTO_CALIBRATE, {
         track_id: track.track_id,
         reason:

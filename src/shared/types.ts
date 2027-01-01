@@ -225,3 +225,16 @@ export function buildTrackId(artist: string, title: string): string {
   const t = norm(title) || 'untitled';
   return `${a}::${t}`;
 }
+
+/**
+ * Generates a version-aware offset key (`track_id@<bucket>s`) so MV versions (e.g. 304s)
+ * and studio/Topic/Spotify versions (e.g. 278s) of the same song store independent `offset_ms`
+ * values while still sharing the same `track_id` lyrics cache.
+ */
+export function buildOffsetKey(track: Pick<TrackInfo, 'track_id' | 'duration_ms'>): string {
+  if (track.duration_ms > 0) {
+    const bucketSec = Math.round(track.duration_ms / 2000) * 2;
+    return `${track.track_id}@${bucketSec}s`;
+  }
+  return track.track_id;
+}

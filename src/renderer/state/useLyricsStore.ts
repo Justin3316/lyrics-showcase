@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  buildOffsetKey,
   DEFAULT_PALETTE,
   type AppSettings,
   type FingerprintConfig,
@@ -184,9 +185,10 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     get().tickFrame(performance.now());
   },
 
-  applyOffset(trackId, offsetMs, showToast = false) {
-    const currentTrackId = get().session.track?.track_id;
-    if (currentTrackId && trackId && currentTrackId !== trackId) return;
+  applyOffset(offsetKey, offsetMs, showToast = false) {
+    const currentTrack = get().session.track;
+    const currentOffsetKey = currentTrack ? buildOffsetKey(currentTrack) : null;
+    if (currentOffsetKey && offsetKey && currentOffsetKey !== offsetKey) return;
 
     const sign = offsetMs > 0 ? '+' : '';
     set({
@@ -217,21 +219,23 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
   },
 
   async adjustOffset(deltaMs) {
-    const trackId = get().session.track?.track_id;
-    if (!trackId) return;
+    const track = get().session.track;
+    if (!track) return;
+    const offsetKey = buildOffsetKey(track);
     const bridge = window.lyricsBridge;
     const updated = bridge
-      ? await bridge.adjustOffset(trackId, deltaMs)
+      ? await bridge.adjustOffset(offsetKey, deltaMs)
       : get().offsetMs + deltaMs;
-    get().applyOffset(trackId, updated, true);
+    get().applyOffset(offsetKey, updated, true);
   },
 
   async resetOffset() {
-    const trackId = get().session.track?.track_id;
-    if (!trackId) return;
+    const track = get().session.track;
+    if (!track) return;
+    const offsetKey = buildOffsetKey(track);
     const bridge = window.lyricsBridge;
-    const updated = bridge ? await bridge.resetOffset(trackId) : 0;
-    get().applyOffset(trackId, updated, true);
+    const updated = bridge ? await bridge.resetOffset(offsetKey) : 0;
+    get().applyOffset(offsetKey, updated, true);
   },
 
   async setTheme(themeId) {

@@ -19,7 +19,7 @@ import {
 } from '../src/pipeline/fetcher';
 import { parseLrc } from '../src/pipeline/parser';
 import { LyricsLocalStore } from '../src/pipeline/store';
-import { buildTrackId, DEFAULT_PALETTE, type TrackInfo } from '../src/shared/types';
+import { buildOffsetKey, buildTrackId, DEFAULT_PALETTE, type TrackInfo } from '../src/shared/types';
 
 describe('YouTube & Media Session Title Cleaner', () => {
   it('strips [Official MV], (Lyrics), 4K and splits Artist - Title', () => {
@@ -78,6 +78,19 @@ describe('YouTube & Media Session Title Cleaner', () => {
     expect(shouldApplyCalibratedOffset(1200)).toBe(false);
     expect(shouldApplyCalibratedOffset(-1500)).toBe(true);
     expect(shouldApplyCalibratedOffset(-24_500)).toBe(true);
+  });
+
+  it('isolates per-version offsets between MV and studio tracks via buildOffsetKey', () => {
+    const mvKey = buildOffsetKey({ track_id: 'kolor::時差', duration_ms: 304_200 });
+    const studioKey1 = buildOffsetKey({ track_id: 'kolor::時差', duration_ms: 278_100 });
+    const studioKey2 = buildOffsetKey({ track_id: 'kolor::時差', duration_ms: 278_400 });
+    const unknownDurKey = buildOffsetKey({ track_id: 'kolor::時差', duration_ms: 0 });
+
+    expect(mvKey).toBe('kolor::時差@304s');
+    expect(studioKey1).toBe('kolor::時差@278s');
+    expect(studioKey1).toBe(studioKey2);
+    expect(mvKey).not.toBe(studioKey1);
+    expect(unknownDurKey).toBe('kolor::時差');
   });
 
   it('rejects unrelated false-positive fingerprint matches during MV calibration', () => {

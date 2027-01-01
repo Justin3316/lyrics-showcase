@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { buildOffsetKey } from '../shared/types';
 import { FloatingControls } from './components/FloatingControls';
 import { SettingsModal } from './components/SettingsModal';
 import { useLyricsStore } from './state/useLyricsStore';
@@ -50,7 +51,7 @@ export const App: React.FC = () => {
     const unsubShortcut = bridge.onShortcutOffsetDelta(() => {
       const s = useLyricsStore.getState();
       if (s.session.track) {
-        s.applyOffset(s.session.track.track_id, s.offsetMs, true);
+        s.applyOffset(buildOffsetKey(s.session.track), s.offsetMs, true);
       }
     });
     const unsubFullScreen = bridge.onFullScreenChange((isFull) => {
