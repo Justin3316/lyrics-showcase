@@ -12,6 +12,7 @@
 - **高精準度同步歌詞管線 (Fast Lyrics Pipeline)**
   - 本地 JSON 快取 + **LRCLIB** 並行競速查詢（保留擴充其他 LRC / ELRC 來源的 `LyricsSource` 介面）。
   - 完整解析標準 LRC 與逐字增強型 **ELRC**（`<mm:ss.xx>word`），並依序優雅降級：`synced` → `plain` → `ambient`。
+  - 內建 **強制繁體歌詞**開關（預設開啟，位於 **設定** 面板）：使用 `opencc-js` 詞彙級轉換為**香港繁體標準**（正確區分 `小丑` 與 `很醜`、`頭髮` 與 `出發`），同時保留原本已是台灣／香港繁體的字形（如 `裡面的臺灣故事`），且不污染原始快取。
 - **60fps 本機平滑計時與各版本獨立偏移記憶**
   - 前端透過 `requestAnimationFrame` + 單調時鐘平滑內插，跳轉（Seek）或暫停時即時重新校準。
   - 偏移記憶採用 `track_id@<曲長2秒分桶>s`，同首歌的 **MV 版、Topic 原曲版、Live 版**各自獨立保存 `offset_ms`（上限 `±3 分鐘`），同時共用同一份歌詞快取。
@@ -146,7 +147,7 @@ npm test           # 執行單元測試（20 項）
 │   ├── shared/
 │   │   └── types.ts         # 共用型別與 buildTrackId / buildOffsetKey
 │   └── renderer/
-│       ├── engine/          # 60fps 平滑時間軸引擎、封面取色器、WASAPI Loopback / 麥克風音訊擷取
+│       ├── engine/          # 60fps 平滑時間軸引擎、封面取色器、WASAPI Loopback / 麥克風音訊擷取、強制繁體轉換 (`traditionalConverter.ts`)
 │       ├── state/           # Zustand store（含自動校準重試迴圈）
 │       ├── components/      # 滑鼠移動浮現控制列與設定面板
 │       └── themes/          # 解耦 COTODAMA 主題元件 (GallerySerif, SwissKineticPoster)

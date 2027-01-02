@@ -106,6 +106,10 @@ export class MainIpcController {
       this.store.updateSettings({ themeId });
     });
 
+    ipcMain.handle(IPC_CHANNELS.SET_FORCE_TRADITIONAL, (_event, enabled: boolean) => {
+      return this.store.updateSettings({ forceTraditional: enabled });
+    });
+
     ipcMain.handle(
       IPC_CHANNELS.UPDATE_FINGERPRINT_CONFIG,
       (_event, partial: Partial<FingerprintConfig>) => {

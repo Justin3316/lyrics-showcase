@@ -149,6 +149,7 @@ export interface AppSettings {
   themeId: string;
   overlayMode: boolean;
   verticalWriting?: boolean;
+  forceTraditional?: boolean;
   fingerprint: FingerprintConfig;
 }
 
@@ -179,6 +180,7 @@ export const IPC_CHANNELS = {
   RESET_OFFSET: 'offset:reset',
   SET_OVERLAY_MODE: 'window:set-overlay-mode',
   SET_THEME: 'settings:set-theme',
+  SET_FORCE_TRADITIONAL: 'settings:set-force-traditional',
   UPDATE_FINGERPRINT_CONFIG: 'settings:update-fingerprint',
   IDENTIFY_AUDIO_BUFFER: 'fingerprint:identify-buffer',
   CALIBRATE_OFFSET_BUFFER: 'fingerprint:calibrate-offset-buffer',
@@ -210,6 +212,7 @@ export interface ElectronBridgeAPI {
   resetOffset(trackId: string): Promise<number>;
   setOverlayMode(enabled: boolean): Promise<boolean>;
   setTheme(themeId: string): Promise<void>;
+  setForceTraditional(enabled: boolean): Promise<AppSettings>;
   updateFingerprintConfig(config: Partial<FingerprintConfig>): Promise<AppSettings>;
   identifyAudioBuffer(audioBase64: string, mimeType: string): Promise<FingerprintState>;
   calibrateOffsetWithAudio(

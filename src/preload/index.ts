@@ -25,6 +25,8 @@ const api: ElectronBridgeAPI = {
   resetOffset: (trackId) => ipcRenderer.invoke(IPC_CHANNELS.RESET_OFFSET, trackId),
   setOverlayMode: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.SET_OVERLAY_MODE, enabled),
   setTheme: (themeId) => ipcRenderer.invoke(IPC_CHANNELS.SET_THEME, themeId),
+  setForceTraditional: (enabled) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SET_FORCE_TRADITIONAL, enabled),
   updateFingerprintConfig: (config: Partial<FingerprintConfig>) =>
     ipcRenderer.invoke(IPC_CHANNELS.UPDATE_FINGERPRINT_CONFIG, config),
   identifyAudioBuffer: (audioBase64, mimeType) =>

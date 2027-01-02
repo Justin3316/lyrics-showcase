@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { FingerprintConfig } from '../../shared/types';
 import { useLyricsStore } from '../state/useLyricsStore';
@@ -10,6 +10,8 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) => {
   const settings = useLyricsStore((s) => s.settings);
+  const forceTraditional = useLyricsStore((s) => s.forceTraditional);
+  const setForceTraditional = useLyricsStore((s) => s.setForceTraditional);
   const updateFingerprintConfig = useLyricsStore((s) => s.updateFingerprintConfig);
 
   const [provider, setProvider] = useState<FingerprintConfig['provider']>(
@@ -23,11 +25,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   const [durationSec, setDurationSec] = useState(
     Math.round((settings.fingerprint.captureDurationMs || 5000) / 1000),
   );
+  const [forceTrad, setForceTrad] = useState(forceTraditional);
+
+  useEffect(() => {
+    if (!open) return;
+    setProvider(settings.fingerprint.provider);
+    setAuddToken(settings.fingerprint.auddApiToken ?? '');
+    setAcrHost(settings.fingerprint.acrHost ?? '');
+    setAcrKey(settings.fingerprint.acrAccessKey ?? '');
+    setAcrSecret(settings.fingerprint.acrAccessSecret ?? '');
+    setAutoFallback(Boolean(settings.fingerprint.autoFallback));
+    setDurationSec(Math.round((settings.fingerprint.captureDurationMs || 5000) / 1000));
+    setForceTrad(forceTraditional);
+  }, [open, settings, forceTraditional]);
 
   if (!open) return null;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    await setForceTraditional(forceTrad);
     await updateFingerprintConfig({
       provider,
       auddApiToken: auddToken.trim() || undefined,
@@ -145,6 +161,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
               className="w-full accent-white"
             />
           </div>
+
+          <label className="flex items-start gap-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] p-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={forceTrad}
+              onChange={(e) => setForceTrad(e.target.checked)}
+              className="mt-0.5 accent-white"
+            />
+            <span className="text-xs text-white/80 leading-relaxed">
+              <strong className="text-white block">強制繁體歌詞（香港繁體標準）</strong>
+              將混入的簡體歌詞以詞彙級轉換為香港繁體（正確區分「小丑」與「很醜」），同時保留原本已是台灣／香港繁體的字形。
+            </span>
+          </label>
 
           <label className="flex items-start gap-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] p-3 cursor-pointer">
             <input

@@ -14,9 +14,17 @@ import { captureAudioClip } from '../engine/audioCapture';
 import { WebAudioReactiveEngine } from '../engine/audioReactiveEngine';
 import { extractPaletteFromCover, fallbackPaletteForTrack } from '../engine/colorExtractor';
 import { computeLyricsFrame, LocalClockInterpolator } from '../engine/syncEngine';
+import { convertTimelineToTraditional } from '../engine/traditionalConverter';
 
 const interpolator = new LocalClockInterpolator();
 const audioReactiveEngine = new WebAudioReactiveEngine();
+
+function resolveDisplayedTimeline(
+  raw: LyricsTimeline | null,
+  forceTraditional: boolean,
+): LyricsTimeline | null {
+  return forceTraditional ? convertTimelineToTraditional(raw) : raw;
+}
 
 const EMPTY_SESSION: MediaSessionSnapshot = {
   track: null,
@@ -30,6 +38,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   themeId: 'gallery-serif',
   overlayMode: false,
   verticalWriting: false,
+  forceTraditional: true,
   fingerprint: {
     provider: 'none',
     autoFallback: false,
@@ -48,11 +57,13 @@ const INITIAL_FRAME: LyricsFrame = computeLyricsFrame({
 
 interface LyricsStoreState {
   session: MediaSessionSnapshot;
+  rawTimeline: LyricsTimeline | null;
   timeline: LyricsTimeline | null;
   offsetMs: number;
   themeId: string;
   overlayMode: boolean;
   verticalWriting: boolean;
+  forceTraditional: boolean;
   isFullScreen: boolean;
   demoEnabled: boolean;
   demoTrackIndex: number;
@@ -71,6 +82,7 @@ interface LyricsStoreState {
   adjustOffset(deltaMs: number): Promise<void>;
   resetOffset(): Promise<void>;
   setTheme(themeId: string): Promise<void>;
+  setForceTraditional(enabled: boolean): Promise<void>;
   setOverlayMode(enabled: boolean): Promise<void>;
   toggleVerticalWriting(): void;
   toggleFullScreen(): Promise<void>;
@@ -107,11 +119,13 @@ function enrichTrackWithPalette(
 
 export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
   session: EMPTY_SESSION,
+  rawTimeline: null,
   timeline: null,
   offsetMs: 0,
   themeId: 'gallery-serif',
   overlayMode: false,
   verticalWriting: false,
+  forceTraditional: true,
   isFullScreen: false,
   demoEnabled: false,
   demoTrackIndex: 0,
@@ -135,13 +149,17 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
       ? initial.settings.themeId
       : 'gallery-serif';
 
+    const forceTraditional = initial.settings.forceTraditional ?? true;
+
     set({
       session: initial.session,
-      timeline: initial.timeline,
+      rawTimeline: initial.timeline,
+      timeline: resolveDisplayedTimeline(initial.timeline, forceTraditional),
       offsetMs: initial.offset_ms,
       themeId: initialThemeId,
       overlayMode: initial.settings.overlayMode,
       verticalWriting: Boolean(initial.settings.verticalWriting),
+      forceTraditional,
       isFullScreen: initial.isFullScreen,
       demoEnabled: initial.demoEnabled,
       settings: initial.settings,
@@ -184,7 +202,10 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
   },
 
   applyTimeline(timeline) {
-    set({ timeline });
+    set({
+      rawTimeline: timeline,
+      timeline: resolveDisplayedTimeline(timeline, get().forceTraditional),
+    });
     get().tickFrame(performance.now());
   },
 
@@ -250,6 +271,18 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
   async setTheme(themeId) {
     set({ themeId });
     await window.lyricsBridge?.setTheme(themeId);
+  },
+
+  async setForceTraditional(enabled) {
+    set({
+      forceTraditional: enabled,
+      timeline: resolveDisplayedTimeline(get().rawTimeline, enabled),
+    });
+    get().tickFrame(performance.now());
+    const updated = await window.lyricsBridge?.setForceTraditional(enabled);
+    if (updated) {
+      set({ settings: updated });
+    }
   },
 
   toggleVerticalWriting() {
