@@ -75,6 +75,12 @@ export interface AudioReactiveMetrics {
   isHighEnergy: boolean;
   /** Normalized [0.0, 1.0] transient onset pulse on kick/bass hits. */
   beatPulse: number;
+  /** Normalized [0.0, 1.0] log-frequency melodic pitch tracker (180–2400 Hz). */
+  melodyPitch: number;
+  /** Normalized [0.0, 1.0] spectral centroid timbre brightness (100–10000 Hz). */
+  brightness: number;
+  /** Normalized [0.0, 1.0] vocal/lead mid-band presence (300–3500 Hz). */
+  vocalEnergy: number;
 }
 
 export const ZERO_AUDIO_METRICS: AudioReactiveMetrics = {
@@ -82,6 +88,9 @@ export const ZERO_AUDIO_METRICS: AudioReactiveMetrics = {
   energy: 0,
   isHighEnergy: false,
   beatPulse: 0,
+  melodyPitch: 0,
+  brightness: 0,
+  vocalEnergy: 0,
 };
 
 export interface LyricsFrame {
@@ -99,13 +108,15 @@ export interface LyricsFrame {
   plain_text: string;
   mode: DisplayMode;
   overlay_mode: boolean;
-  vertical_writing?: boolean;
   in_non_music_segment?: boolean;
   lyrics_source: string;
   bass: number;
   energy: number;
   isHighEnergy: boolean;
   beatPulse: number;
+  melodyPitch: number;
+  brightness: number;
+  vocalEnergy: number;
 }
 
 export interface ThemeComponentProps {
@@ -148,7 +159,6 @@ export interface FingerprintConfig {
 export interface AppSettings {
   themeId: string;
   overlayMode: boolean;
-  verticalWriting?: boolean;
   forceTraditional?: boolean;
   fingerprint: FingerprintConfig;
 }

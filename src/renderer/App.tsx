@@ -80,7 +80,7 @@ export const App: React.FC = () => {
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  // Local keyboard shortcuts: [ / ] (±100ms), \ (reset), 1-2 (themes), V (vertical CJK), F/F11 (fullscreen), O (overlay)
+  // Local keyboard shortcuts: [ / ] (±100ms), \ (reset), 1-9 (themes), F/F11 (fullscreen), O (overlay)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -103,14 +103,11 @@ export const App: React.FC = () => {
       } else if (event.key === '\\') {
         event.preventDefault();
         void store.resetOffset();
-      } else if (event.key === '1' || event.key === '2') {
+      } else if (event.key >= '1' && event.key <= '9') {
         const idx = Number(event.key) - 1;
         if (THEME_REGISTRY[idx]) {
           void store.setTheme(THEME_REGISTRY[idx].id);
         }
-      } else if (event.key.toLowerCase() === 'v') {
-        event.preventDefault();
-        store.toggleVerticalWriting();
       } else if (event.key === 'F11' || event.key.toLowerCase() === 'f') {
         event.preventDefault();
         void store.toggleFullScreen();

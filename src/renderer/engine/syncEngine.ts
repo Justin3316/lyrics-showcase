@@ -111,7 +111,6 @@ export function computeLyricsFrame(params: {
   offsetMs: number;
   isPlaying: boolean;
   overlayMode: boolean;
-  verticalWriting?: boolean;
   contextWindow?: number;
   audioMetrics?: AudioReactiveMetrics;
 }): LyricsFrame {
@@ -122,7 +121,6 @@ export function computeLyricsFrame(params: {
     offsetMs,
     isPlaying,
     overlayMode,
-    verticalWriting = false,
     contextWindow = 4,
     audioMetrics = ZERO_AUDIO_METRICS,
   } = params;
@@ -147,13 +145,15 @@ export function computeLyricsFrame(params: {
       plain_text: plainText,
       mode,
       overlay_mode: overlayMode,
-      vertical_writing: verticalWriting,
       in_non_music_segment: false,
       lyrics_source: lyricsSource,
       bass: audioMetrics.bass,
       energy: audioMetrics.energy,
       isHighEnergy: audioMetrics.isHighEnergy,
       beatPulse: audioMetrics.beatPulse,
+      melodyPitch: audioMetrics.melodyPitch,
+      brightness: audioMetrics.brightness,
+      vocalEnergy: audioMetrics.vocalEnergy,
     };
   }
 
@@ -194,12 +194,14 @@ export function computeLyricsFrame(params: {
     plain_text: plainText,
     mode,
     overlay_mode: overlayMode,
-    vertical_writing: verticalWriting,
     in_non_music_segment: inNonMusicSegment,
     lyrics_source: lyricsSource,
     bass: audioMetrics.bass,
     energy: audioMetrics.energy,
     isHighEnergy: audioMetrics.isHighEnergy,
     beatPulse: audioMetrics.beatPulse,
+    melodyPitch: audioMetrics.melodyPitch,
+    brightness: audioMetrics.brightness,
+    vocalEnergy: audioMetrics.vocalEnergy,
   };
 }

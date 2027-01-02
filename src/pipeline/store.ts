@@ -10,9 +10,8 @@ export interface StoreSchema {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  themeId: 'gallery-serif',
+  themeId: 'swiss-kinetic',
   overlayMode: false,
-  verticalWriting: false,
   forceTraditional: true,
   fingerprint: {
     provider: 'none',

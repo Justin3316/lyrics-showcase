@@ -166,6 +166,9 @@ describe('60fps Local Sync Engine', () => {
     expect(defaultFrame.energy).toBe(0);
     expect(defaultFrame.isHighEnergy).toBe(false);
     expect(defaultFrame.beatPulse).toBe(0);
+    expect(defaultFrame.melodyPitch).toBe(0);
+    expect(defaultFrame.brightness).toBe(0);
+    expect(defaultFrame.vocalEnergy).toBe(0);
 
     const reactiveFrame = computeLyricsFrame({
       track: SAMPLE_TRACK,
@@ -179,11 +182,17 @@ describe('60fps Local Sync Engine', () => {
         energy: 0.84,
         isHighEnergy: true,
         beatPulse: 0.91,
+        melodyPitch: 0.63,
+        brightness: 0.78,
+        vocalEnergy: 0.69,
       },
     });
     expect(reactiveFrame.bass).toBe(0.72);
     expect(reactiveFrame.energy).toBe(0.84);
     expect(reactiveFrame.isHighEnergy).toBe(true);
     expect(reactiveFrame.beatPulse).toBe(0.91);
+    expect(reactiveFrame.melodyPitch).toBe(0.63);
+    expect(reactiveFrame.brightness).toBe(0.78);
+    expect(reactiveFrame.vocalEnergy).toBe(0.69);
   });
 });

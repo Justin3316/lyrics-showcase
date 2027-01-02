@@ -15,6 +15,7 @@ import { WebAudioReactiveEngine } from '../engine/audioReactiveEngine';
 import { extractPaletteFromCover, fallbackPaletteForTrack } from '../engine/colorExtractor';
 import { computeLyricsFrame, LocalClockInterpolator } from '../engine/syncEngine';
 import { convertTimelineToTraditional } from '../engine/traditionalConverter';
+import { THEME_REGISTRY } from '../themes';
 
 const interpolator = new LocalClockInterpolator();
 const audioReactiveEngine = new WebAudioReactiveEngine();
@@ -35,9 +36,8 @@ const EMPTY_SESSION: MediaSessionSnapshot = {
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
-  themeId: 'gallery-serif',
+  themeId: 'swiss-kinetic',
   overlayMode: false,
-  verticalWriting: false,
   forceTraditional: true,
   fingerprint: {
     provider: 'none',
@@ -62,7 +62,6 @@ interface LyricsStoreState {
   offsetMs: number;
   themeId: string;
   overlayMode: boolean;
-  verticalWriting: boolean;
   forceTraditional: boolean;
   isFullScreen: boolean;
   demoEnabled: boolean;
@@ -84,7 +83,6 @@ interface LyricsStoreState {
   setTheme(themeId: string): Promise<void>;
   setForceTraditional(enabled: boolean): Promise<void>;
   setOverlayMode(enabled: boolean): Promise<void>;
-  toggleVerticalWriting(): void;
   toggleFullScreen(): Promise<void>;
   setFullScreenState(isFullScreen: boolean): void;
   toggleDemoMode(enabled: boolean, trackIndex?: number): Promise<void>;
@@ -122,9 +120,8 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
   rawTimeline: null,
   timeline: null,
   offsetMs: 0,
-  themeId: 'gallery-serif',
+  themeId: 'swiss-kinetic',
   overlayMode: false,
-  verticalWriting: false,
   forceTraditional: true,
   isFullScreen: false,
   demoEnabled: false,
@@ -144,10 +141,10 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     const initial = await bridge.getInitialState();
     interpolator.syncFromSnapshot(initial.session, performance.now());
 
-    const validThemeIds = new Set(['gallery-serif', 'swiss-kinetic']);
+    const validThemeIds = new Set(THEME_REGISTRY.map((t) => t.id));
     const initialThemeId = validThemeIds.has(initial.settings.themeId)
       ? initial.settings.themeId
-      : 'gallery-serif';
+      : 'swiss-kinetic';
 
     const forceTraditional = initial.settings.forceTraditional ?? true;
 
@@ -158,7 +155,6 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
       offsetMs: initial.offset_ms,
       themeId: initialThemeId,
       overlayMode: initial.settings.overlayMode,
-      verticalWriting: Boolean(initial.settings.verticalWriting),
       forceTraditional,
       isFullScreen: initial.isFullScreen,
       demoEnabled: initial.demoEnabled,
@@ -241,7 +237,6 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
       offsetMs: state.offsetMs,
       isPlaying: state.session.is_playing,
       overlayMode: state.overlayMode,
-      verticalWriting: state.verticalWriting,
       audioMetrics,
     });
 
@@ -283,11 +278,6 @@ export const useLyricsStore = create<LyricsStoreState>((set, get) => ({
     if (updated) {
       set({ settings: updated });
     }
-  },
-
-  toggleVerticalWriting() {
-    set((s) => ({ verticalWriting: !s.verticalWriting }));
-    get().tickFrame(performance.now());
   },
 
   async setOverlayMode(enabled) {

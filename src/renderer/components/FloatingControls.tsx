@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  AlignVerticalJustifyCenter,
   AudioLines,
   Crosshair,
   Disc3,
@@ -38,7 +37,6 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
 }) => {
   const themeId = useLyricsStore((s) => s.themeId);
   const overlayMode = useLyricsStore((s) => s.overlayMode);
-  const verticalWriting = useLyricsStore((s) => s.verticalWriting);
   const isFullScreen = useLyricsStore((s) => s.isFullScreen);
   const offsetMs = useLyricsStore((s) => s.offsetMs);
   const demoEnabled = useLyricsStore((s) => s.demoEnabled);
@@ -48,7 +46,6 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
 
   const setTheme = useLyricsStore((s) => s.setTheme);
   const setOverlayMode = useLyricsStore((s) => s.setOverlayMode);
-  const toggleVerticalWriting = useLyricsStore((s) => s.toggleVerticalWriting);
   const toggleFullScreen = useLyricsStore((s) => s.toggleFullScreen);
   const adjustOffset = useLyricsStore((s) => s.adjustOffset);
   const resetOffset = useLyricsStore((s) => s.resetOffset);
@@ -117,19 +114,6 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
 
         {/* Right: Explicit Text-Labeled Action & Window Controls */}
         <div className="no-drag flex flex-wrap items-center gap-1.5">
-          {/* CJK Vertical Writing Toggle (Gallery Serif) */}
-          {themeId === 'gallery-serif' && (
-            <button
-              type="button"
-              onClick={() => toggleVerticalWriting()}
-              title="切換中日文直書 / 橫書排版（快捷鍵 V）"
-              className={`${neutralBtn} ${verticalWriting ? activeSurface : inactiveSurface}`}
-            >
-              <AlignVerticalJustifyCenter className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-              <span>{verticalWriting ? '直書中' : '直書排版'}</span>
-            </button>
-          )}
-
           {/* Offset Stepper */}
           <div
             className="inline-flex items-center h-7 rounded-md bg-white/[0.05] border border-white/[0.11] text-[12px] tabular-nums overflow-hidden"

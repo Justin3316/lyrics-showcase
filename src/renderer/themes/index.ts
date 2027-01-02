@@ -1,5 +1,4 @@
 import type { ThemeManifest } from '../../shared/types';
-import { GallerySerifTheme } from './GallerySerifTheme';
 import { SwissKineticPosterTheme } from './SwissKineticPosterTheme';
 
 /**
@@ -7,14 +6,6 @@ import { SwissKineticPosterTheme } from './SwissKineticPosterTheme';
  * Every theme strictly consumes `LyricsFrame` with zero OS/network/audio coupling.
  */
 export const THEME_REGISTRY: ThemeManifest[] = [
-  {
-    id: 'gallery-serif',
-    name: 'Gallery Serif',
-    subtitle: 'COTODAMA Calm · 曜石襯線與直書排版',
-    previewGradient: 'linear-gradient(135deg, #0A0A0C, #27272A)',
-    supportsOverlay: true,
-    component: GallerySerifTheme,
-  },
   {
     id: 'swiss-kinetic',
     name: 'Swiss Kinetic',

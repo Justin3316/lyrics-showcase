@@ -50,6 +50,50 @@ describe('AudioEnergyAnalyzer', () => {
     expect(result.energy).toBe(0);
     expect(result.beatPulse).toBe(0);
     expect(result.isHighEnergy).toBe(false);
+    expect(result.melodyPitch).toBe(0);
+    expect(result.brightness).toBe(0);
+    expect(result.vocalEnergy).toBe(0);
+  });
+
+  it('tracks melodyPitch higher for higher-frequency melodic peaks', () => {
+    const lowAnalyzer = new AudioEnergyAnalyzer({ fftSize: 2048, sampleRate: 48000 });
+    const highAnalyzer = new AudioEnergyAnalyzer({ fftSize: 2048, sampleRate: 48000 });
+    const binHz = 48000 / 2048;
+
+    const lowSpectrum = new Uint8Array(1024);
+    lowSpectrum[Math.round(260 / binHz)] = 210; // ~C4
+
+    const highSpectrum = new Uint8Array(1024);
+    highSpectrum[Math.round(1600 / binHz)] = 210; // ~G6
+
+    let lowRes = lowAnalyzer.analyzeFrequencyFrame(lowSpectrum, 0, true);
+    let highRes = highAnalyzer.analyzeFrequencyFrame(highSpectrum, 0, true);
+    for (let i = 1; i <= 40; i++) {
+      lowRes = lowAnalyzer.analyzeFrequencyFrame(lowSpectrum, i * 20, true);
+      highRes = highAnalyzer.analyzeFrequencyFrame(highSpectrum, i * 20, true);
+    }
+
+    expect(highRes.melodyPitch).toBeGreaterThan(lowRes.melodyPitch + 0.35);
+    expect(lowRes.melodyPitch).toBeGreaterThan(0);
+    expect(highRes.melodyPitch).toBeLessThanOrEqual(1);
+  });
+
+  it('distinguishes spectral brightness and vocalEnergy bands', () => {
+    const warmAnalyzer = new AudioEnergyAnalyzer({ fftSize: 1024, sampleRate: 48000 });
+    const brightAnalyzer = new AudioEnergyAnalyzer({ fftSize: 1024, sampleRate: 48000 });
+
+    const warm = makeBandSpectrum({ bass: 230, mid: 0, high: 0 });
+    const bright = makeBandSpectrum({ bass: 15, mid: 180, high: 220 });
+
+    let warmRes = warmAnalyzer.analyzeFrequencyFrame(warm, 0, true);
+    let brightRes = brightAnalyzer.analyzeFrequencyFrame(bright, 0, true);
+    for (let i = 1; i <= 40; i++) {
+      warmRes = warmAnalyzer.analyzeFrequencyFrame(warm, i * 20, true);
+      brightRes = brightAnalyzer.analyzeFrequencyFrame(bright, i * 20, true);
+    }
+
+    expect(brightRes.brightness).toBeGreaterThan(warmRes.brightness + 0.25);
+    expect(brightRes.vocalEnergy).toBeGreaterThan(warmRes.vocalEnergy);
   });
 
   it('produces strong bass and beatPulse on low-frequency hits vs high-frequency-only bins', () => {
@@ -154,6 +198,9 @@ describe('computeDemoSyntheticMetrics', () => {
       energy: 0,
       isHighEnergy: false,
       beatPulse: 0,
+      melodyPitch: 0,
+      brightness: 0,
+      vocalEnergy: 0,
     });
 
     const verse = computeDemoSyntheticMetrics(5_000, true);
@@ -161,5 +208,9 @@ describe('computeDemoSyntheticMetrics', () => {
     expect(verse.isHighEnergy).toBe(false);
     expect(chorus.isHighEnergy).toBe(true);
     expect(chorus.energy).toBeGreaterThan(verse.energy);
+    expect(chorus.melodyPitch).toBeGreaterThanOrEqual(0);
+    expect(chorus.melodyPitch).toBeLessThanOrEqual(1);
+    expect(chorus.brightness).toBeGreaterThan(verse.brightness);
+    expect(chorus.vocalEnergy).toBeGreaterThan(verse.vocalEnergy);
   });
 });

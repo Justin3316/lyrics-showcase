@@ -39,8 +39,12 @@ export class AudioEnergyAnalyzer {
   private lastFrameMs: number | null = null;
   private rollingPeak = 0.25;
   private rollingBassPeak = 0.28;
+  private rollingVocalPeak = 0.22;
   private smoothedBass = 0;
   private smoothedEnergy = 0;
+  private smoothedMelodyPitch = 0;
+  private smoothedBrightness = 0;
+  private smoothedVocalEnergy = 0;
   private prevNormBass = 0;
   private beatPulse = 0;
   private lastBeatMs = -Infinity;
@@ -69,6 +73,9 @@ export class AudioEnergyAnalyzer {
       this.smoothedBass *= decay;
       this.smoothedEnergy *= decay;
       this.beatPulse *= decay;
+      this.smoothedMelodyPitch *= decay;
+      this.smoothedBrightness *= decay;
+      this.smoothedVocalEnergy *= decay;
       this.shortTermEnergy *= decay;
       this.prevNormBass = 0;
       this.isHighEnergy = false;
@@ -76,12 +83,18 @@ export class AudioEnergyAnalyzer {
       if (this.smoothedBass < 0.005) this.smoothedBass = 0;
       if (this.smoothedEnergy < 0.005) this.smoothedEnergy = 0;
       if (this.beatPulse < 0.005) this.beatPulse = 0;
+      if (this.smoothedMelodyPitch < 0.005) this.smoothedMelodyPitch = 0;
+      if (this.smoothedBrightness < 0.005) this.smoothedBrightness = 0;
+      if (this.smoothedVocalEnergy < 0.005) this.smoothedVocalEnergy = 0;
 
       return {
         bass: clamp01(this.smoothedBass),
         energy: clamp01(this.smoothedEnergy),
         isHighEnergy: false,
         beatPulse: clamp01(this.beatPulse),
+        melodyPitch: clamp01(this.smoothedMelodyPitch),
+        brightness: clamp01(this.smoothedBrightness),
+        vocalEnergy: clamp01(this.smoothedVocalEnergy),
       };
     }
 
@@ -154,11 +167,91 @@ export class AudioEnergyAnalyzer {
     if (this.smoothedEnergy < 0.005) this.smoothedEnergy = 0;
     if (this.beatPulse < 0.005) this.beatPulse = 0;
 
+    // 1. Vocal / Lead Mid-Band presence (300–3500 Hz)
+    const vocalStart = Math.min(maxIdx, Math.max(1, Math.round(300 / this.binHz)));
+    const vocalEnd = Math.min(maxIdx, Math.max(vocalStart, Math.round(3500 / this.binHz)));
+    const rawVocal = bandRms(freqBins, vocalStart, vocalEnd);
+    this.rollingVocalPeak = Math.max(
+      0.14,
+      this.rollingVocalPeak * Math.exp(-dtMs / 6000),
+      rawVocal,
+    );
+    const normVocal = isSilent ? 0 : clamp01(rawVocal / this.rollingVocalPeak);
+    const vocalTau = normVocal > this.smoothedVocalEnergy ? 55 : 200;
+    this.smoothedVocalEnergy +=
+      (normVocal - this.smoothedVocalEnergy) * emaAlpha(dtMs, vocalTau);
+
+    // 2. Melodic Pitch tracker (200–2600 Hz peak with high-shelf perceptual salience & parabolic interpolation)
+    const pitchStart = Math.min(maxIdx, Math.max(1, Math.round(200 / this.binHz)));
+    const pitchEnd = Math.min(maxIdx, Math.max(pitchStart, Math.round(2600 / this.binHz)));
+    let peakIdx = pitchStart;
+    let peakMag = 0;
+    let bestSalience = 0;
+    for (let i = pitchStart; i <= pitchEnd; i++) {
+      const mag = freqBins[i] / 255;
+      if (mag > 0.045) {
+        const freqHz = i * this.binHz;
+        const salience = mag * Math.pow(Math.max(1, freqHz / 200), 0.65);
+        if (salience > bestSalience) {
+          bestSalience = salience;
+          peakMag = mag;
+          peakIdx = i;
+        }
+      }
+    }
+    if (!isSilent && peakMag > 0.045) {
+      const left = (freqBins[peakIdx - 1] ?? 0) / 255;
+      const center = peakMag;
+      const right = (freqBins[peakIdx + 1] ?? 0) / 255;
+      const denom = left - 2 * center + right;
+      const delta =
+        Math.abs(denom) > 1e-6
+          ? Math.max(-0.5, Math.min(0.5, (0.5 * (left - right)) / denom))
+          : 0;
+      const peakHz = Math.max(200, Math.min(2600, (peakIdx + delta) * this.binHz));
+      const rawPitch = clamp01(
+        (Math.log2(peakHz) - Math.log2(200)) / (Math.log2(2600) - Math.log2(200)),
+      );
+      this.smoothedMelodyPitch += (rawPitch - this.smoothedMelodyPitch) * emaAlpha(dtMs, 75);
+    } else {
+      this.smoothedMelodyPitch += (0 - this.smoothedMelodyPitch) * emaAlpha(dtMs, 260);
+    }
+
+    // 3. Spectral Centroid / Timbre Brightness (100–10000 Hz)
+    const brightStart = Math.min(maxIdx, Math.max(1, Math.round(100 / this.binHz)));
+    const brightEnd = Math.min(maxIdx, Math.max(brightStart, Math.round(10000 / this.binHz)));
+    let weightedFreqSum = 0;
+    let weightSum = 0;
+    for (let i = brightStart; i <= brightEnd; i++) {
+      const mag = freqBins[i] / 255;
+      if (mag > 0) {
+        weightedFreqSum += i * this.binHz * mag;
+        weightSum += mag;
+      }
+    }
+    if (!isSilent && weightSum > 0.02) {
+      const centroidHz = Math.max(100, Math.min(10000, weightedFreqSum / weightSum));
+      const rawBrightness = clamp01(
+        (Math.log2(centroidHz) - Math.log2(100)) / (Math.log2(10000) - Math.log2(100)),
+      );
+      this.smoothedBrightness +=
+        (rawBrightness - this.smoothedBrightness) * emaAlpha(dtMs, 140);
+    } else {
+      this.smoothedBrightness += (0 - this.smoothedBrightness) * emaAlpha(dtMs, 260);
+    }
+
+    if (this.smoothedMelodyPitch < 0.005) this.smoothedMelodyPitch = 0;
+    if (this.smoothedBrightness < 0.005) this.smoothedBrightness = 0;
+    if (this.smoothedVocalEnergy < 0.005) this.smoothedVocalEnergy = 0;
+
     return {
       bass: clamp01(this.smoothedBass),
       energy: clamp01(this.smoothedEnergy),
       isHighEnergy: this.isHighEnergy,
       beatPulse: clamp01(this.beatPulse),
+      melodyPitch: clamp01(this.smoothedMelodyPitch),
+      brightness: clamp01(this.smoothedBrightness),
+      vocalEnergy: clamp01(this.smoothedVocalEnergy),
     };
   }
 
@@ -166,8 +259,12 @@ export class AudioEnergyAnalyzer {
     this.lastFrameMs = null;
     this.rollingPeak = 0.25;
     this.rollingBassPeak = 0.28;
+    this.rollingVocalPeak = 0.22;
     this.smoothedBass = 0;
     this.smoothedEnergy = 0;
+    this.smoothedMelodyPitch = 0;
+    this.smoothedBrightness = 0;
+    this.smoothedVocalEnergy = 0;
     this.prevNormBass = 0;
     this.beatPulse = 0;
     this.lastBeatMs = -Infinity;
@@ -202,12 +299,27 @@ export function computeDemoSyntheticMetrics(
   const bass = clamp01((isChorus ? 0.48 : 0.22) + kickEnvelope * (isChorus ? 0.48 : 0.34));
   const energy = clamp01((isChorus ? 0.68 : 0.32) + swell * 0.14 + kickEnvelope * 0.12);
   const beatPulse = clamp01(kickEnvelope * (isChorus ? 0.95 : 0.55));
+  const phraseContour =
+    0.5 +
+    0.24 * Math.sin((currentTimeMs / 2100) * Math.PI * 2) +
+    0.16 * Math.sin((currentTimeMs / 850) * Math.PI * 2 + 0.65) +
+    0.1 * Math.cos((currentTimeMs / 4900) * Math.PI * 2);
+  const melodyPitch = clamp01(0.12 + clamp01(phraseContour) * (isChorus ? 0.82 : 0.72));
+  const brightness = clamp01(
+    (isChorus ? 0.58 : 0.35) + swell * (isChorus ? 0.24 : 0.15) + kickEnvelope * 0.06,
+  );
+  const vocalEnergy = clamp01(
+    (isChorus ? 0.62 : 0.3) + 0.22 * Math.sin((currentTimeMs / 3400) * Math.PI * 2 + 0.4) + 0.08,
+  );
 
   return {
     bass,
     energy,
     isHighEnergy: isChorus,
     beatPulse,
+    melodyPitch,
+    brightness,
+    vocalEnergy,
   };
 }
 
@@ -223,7 +335,7 @@ export interface ReactiveSampleContext {
  * The zero-gain sink keeps Chromium pulling audio frames without producing speaker feedback.
  */
 export class WebAudioReactiveEngine {
-  private readonly fftSize = 1024;
+  private readonly fftSize = 2048;
   private readonly retryCooldownMs = 4000;
 
   private audioCtx: AudioContext | null = null;
