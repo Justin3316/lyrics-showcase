@@ -20,7 +20,9 @@
   - 主畫面預設無任何按鈕與邊框，滑鼠移動時才平滑浮現極簡霧黑控制列；四角顯示 `10px` 大寫 `JetBrains Mono` 極微資訊並覆蓋 `opacity: 0.035` SVG 紙感顆粒紋理。
   1. **Gallery Serif (COTODAMA Calm / Ballad)**：深曜石底色（`#0A0A0C`）搭配最高 12% 透明度的封面柔和光暈、`Cormorant Garamond` + `Noto Serif TC` 細體襯線字、柔焦動態呼吸縮放，並支援中日文**直書排版（`vertical-rl`）**切換。
   2. **Swiss Kinetic Poster (COTODAMA Upbeat / Editorial)**：暖白畫廊紙本（`#F4F3EF`）、墨黑粗體無襯線字（`#111111`）與 `1px` 建築感細框線，逐詞遮罩彈入並隨樂句自動切換三種不對稱版面編排。
-- **開箱即用 Demo 模式**：未偵測到播放中音源時自動載入內建 ELRC / 中文 LRC 示範曲目，立即體驗三款主題與所有互動功能。
+  - **開箱即用 Demo 模式**：未偵測到播放中音源時自動載入內建 ELRC / 中文 LRC 示範曲目，立即體驗兩款主題與所有互動功能。
+- **本機 Web Audio 即時節拍／能量引擎（60fps）**
+  - 透過共用的 Windows WASAPI 系統音訊 Loopback 接進 `AnalyserNode`（零增益 sink 防止回授），即時計算 `bass`、`energy`、`beatPulse` 與具遲滯防抖的副歌偵測 `isHighEnergy`，直接寫入 `LyricsFrame` 供解耦主題取用。
 
 ---
 
@@ -108,7 +110,7 @@ npm run dev        # 啟動 Vite + Electron 開發模式
 npm run build      # 編譯 TypeScript、Main/Preload 與 Renderer
 npm run start      # 編譯並啟動桌面版
 npm run typecheck  # 執行完整型別檢查
-npm test           # 執行單元測試（20 項）
+npm test           # 執行單元測試（31 項）
 ```
 
 ---
@@ -147,11 +149,11 @@ npm test           # 執行單元測試（20 項）
 │   ├── shared/
 │   │   └── types.ts         # 共用型別與 buildTrackId / buildOffsetKey
 │   └── renderer/
-│       ├── engine/          # 60fps 平滑時間軸引擎、封面取色器、WASAPI Loopback / 麥克風音訊擷取、強制繁體轉換 (`traditionalConverter.ts`)
+│       ├── engine/          # 60fps 平滑時間軸引擎、Web Audio 節拍/能量引擎、封面取色器、WASAPI Loopback 擷取、強制繁體轉換 (`traditionalConverter.ts`)
 │       ├── state/           # Zustand store（含自動校準重試迴圈）
-│       ├── components/      # 滑鼠移動浮現控制列與設定面板
+│       ├── components/      # 滑鼠移動浮現控制列與可捲動設定面板（支援 Esc / 背景點擊關閉）
 │       └── themes/          # 解耦 COTODAMA 主題元件 (GallerySerif, SwissKineticPoster)
-├── tests/                   # Vitest 單元測試（20 項）
+├── tests/                   # Vitest 單元測試（31 項）
 └── SPEC.md                  # v1 MVP 完整規格文件
 ```
 
