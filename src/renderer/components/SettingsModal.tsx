@@ -39,6 +39,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
     setForceTrad(forceTraditional);
   }, [open, settings, forceTraditional]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleSave = async (e: React.FormEvent) => {
@@ -57,9 +69,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-[#111113] border border-white/[0.12] shadow-2xl overflow-hidden text-white">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-lg max-h-[86vh] flex flex-col rounded-2xl bg-[#111113] border border-white/[0.12] shadow-2xl overflow-hidden text-white">
+        <div className="shrink-0 flex items-center justify-between px-5 py-3.5 border-b border-white/[0.08]">
           <div>
             <h2 className="text-[15px] font-semibold tracking-tight">音訊指紋辨識與快捷鍵設定</h2>
             <p className="text-xs text-white/50 mt-0.5">
@@ -76,7 +93,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSave(e)} className="p-6 space-y-4 text-sm">
+        <form onSubmit={(e) => void handleSave(e)} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5 text-sm">
           <div>
             <label className="block text-xs font-medium text-white/70 mb-1.5">
               辨識服務提供者 (Fallback Provider)
@@ -214,7 +232,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose }) =
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          </div>
+
+          <div className="shrink-0 flex justify-end gap-2 px-5 py-3.5 border-t border-white/[0.08] bg-[#111113]">
             <button
               type="button"
               onClick={onClose}
